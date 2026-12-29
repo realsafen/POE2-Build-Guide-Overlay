@@ -15,6 +15,7 @@ namespace BuildGuide
         readonly Func<DateTime> now; readonly Dictionary<string, Step> ids = new Dictionary<string, Step>(); readonly Dictionary<string, Spot> spots = new Dictionary<string, Spot>();      // spots: the first step about a point, by the log's name
         readonly List<Spot> tree = new List<Spot>(); readonly List<Step> crown = new List<Step>(), trials = new List<Step>(), quests = new List<Step>(); readonly List<KeyValuePair<Need, Step>> wants = new List<KeyValuePair<Need, Step>>(); readonly Dictionary<Step, Step> words = new Dictionary<Step, Step>(), mates = new Dictionary<Step, Step>();      // crown: ascendancy points. wants: what must be ready for the big respec, with the step that settles it. words: how such an item is called before the change: "Buy Gloomform", not "Wear Gloomform". mates: the second and third ring, with the first one
         readonly Step change; readonly int start, big = int.MaxValue; readonly State[] state; readonly List<Step> later = new List<Step>(), way = new List<Step>(); List<Step> open = new List<Step>(); int done, spend, idle, act, deep; bool stale = true, begun, gate; long stamp; DateTime began;      // change: the step for the big respec, big: its level. begun: he has started it. gate: everything for it is there. idle: free points the build has no use for yet. way: points of the normal tree that are possible now, in the order in which they hang together
+        readonly List<Step> bound = new List<Step>(); readonly HashSet<Step> anew = new HashSet<Step>();      // bound: steps that need another one first. anew: things to do and to buy that belong to the new build only
         readonly List<Step> unseen = new List<Step>(); readonly HashSet<Step> blind = new HashSet<Step>(); readonly Dictionary<int, double> ups = new Dictionary<int, double>(); readonly Dictionary<string, KeyValuePair<int, double>> came = new Dictionary<string, KeyValuePair<int, double>>(); double lived; DateTime heard, looked, ready;      // unseen: possible now, but nothing can show whether they are done, so they stepped aside. blind: points he probably took before the log follows him. ups: seconds of play when he reached a level. came: level and seconds when a step came up another way ("*": the big change). lived: seconds of play until `heard`, the last line that was counted. looked: the newest thing he was seen wearing. ready: when the big change became possible, from then on he takes points for the new tree
         readonly HashSet<string> been = new HashSet<string>(); readonly List<Action> back = new List<Action>(); readonly ConditionalWeakTable<Step, List<Step>> bundles = new ConditionalWeakTable<Step, List<Step>>();
 
@@ -28,12 +29,16 @@ namespace BuildGuide
             }
             if (build.Respec != null) foreach (Need n in build.Respec.Needs) { Step s; if (ids.TryGetValue(n.Step, out s) || ids.TryGetValue("need:" + n.Id, out s)) { wants.Add(new KeyValuePair<Need, Step>(n, s)); if (s.Wear == null || s.Level < big) continue; Step w = new Step(); w.Id = s.Id; w.Kind = s.Kind; w.Level = s.Level; w.Order = s.Order; w.Must = true; w.Wear = s.Wear; w.How = s.How; w.Do = Plan.Nice(n.Do); w.Why = Plan.Nice(n.Why); words[s] = w; } }
             foreach (Step s in new List<Step>(words.Keys)) { List<Step> l = new List<Step>(); l.Add(s); if (Family(s.Wear.Slot) == "Ring") foreach (Step x in Steps) if (x.Wear != null && x.Level == s.Level && !words.ContainsKey(x) && Family(x.Wear.Slot) == "Ring") { l.Add(x); mates[x] = s; } if (l.Count > 1) bundles.Add(words[s], l); }      // "the three rings" are one thing on the list
+            foreach (Step s in Steps)
+            {
+                if (s.After.Length > 0 && ids.ContainsKey(s.After)) bound.Add(s); if ((s.Kind == Kind.Change || s.Kind == Kind.Buy) && s.Level >= big && s != change && !wants.Exists(delegate(KeyValuePair<Need, Step> p) { return p.Value == s; }) && !build.Gems.Exists(delegate(GemPlan g) { return g.Level < big && (g.Until == 0 || g.Until >= big - 1) && s.Do.IndexOf(Plan.Nice(g.Name), StringComparison.Ordinal) >= 0; })) anew.Add(s);      // "Raise Engage and Eviscerate to 16" is right for the old build too
+            }
             if (!Fits) return; me.Build = build.Id; if (me.Area.Length > 0) Remember(Been + me.Area); bool first = Remember(With + build.Id);
             if (first ? me.Level > Young : me.Level - me.ToldLevel > Gap) { me.ToldLevel = me.Level; me.Agreed = false; Remember(Unsure + build.Id); } else if (first) { me.ToldLevel = 0; me.Agreed = true; } if (Note(Up) == null) { if (first ? me.Level <= Young : me.Shown.Contains("level:2")) me.Shown.Add(Up + "1=0"); if (!first) Before(me.ToldLevel); } string trip = Note(Trip); if (trip != null) { string[] w = trip.Substring(Trip.Length).Split(' '); place = w[w.Length - 1] == "+" && w.Length > 1 ? w[w.Length - 2] : w[w.Length - 1]; } looked = Newest(); Proofs(); Work(); if (begun && !came.ContainsKey("*")) { me.Shown.Add(Came + "*=" + big + "|-999999"); stale = true; }
         }
         public readonly Build Build; public readonly Character Me; public readonly List<Step> Steps;
         // the guide's own notes among the pop-ups in Me.Shown: areas he has been to, areas since the last town, rewards that were counted, rewards nobody knows the quest of, "not done after all", seconds of play when a level or a step came up ...
-        const string Been = "been:", Trip = "trip:", Paid = "paid:", Ask = "ask:", Not = "not:", With = "with:", Unsure = "late:", Yes = "yes:", Played = "play:", Up = "up:", Came = "came:", Given = "given:", Thanks = "thanks:", Likely = "likely:", Ready = "ready:", There = "was:", Seen = "import:"; const int Young = 3, Gap = 5; const double Enough = 300, Pause = 180;      // up to level 3 there is nothing to ask. A gap of more than 5 levels is asked about, a smaller one gives a summary. Enough: seconds of play after which a step that nobody can check steps aside. Pause: so much counts at most between two lines
+        const string Been = "been:", Trip = "trip:", Paid = "paid:", Ask = "ask:", Not = "not:", With = "with:", Unsure = "late:", Yes = "yes:", Played = "play:", Up = "up:", Came = "came:", Given = "given:", Thanks = "thanks:", Likely = "likely:", Ready = "ready:", There = "was:", Seen = "import:", Wait = "wait:", Free = "free:", Told = "told:"; const int Young = 3, Gap = 5, Grown = 65; const double Enough = 300, Pause = 180;      // up to level 3 there is nothing to ask. A gap of more than 5 levels is asked about, a smaller one gives a summary. Enough: seconds of play after which a step that nobody can check steps aside. Pause: so much counts at most between two lines
         string Note(string kind) { foreach (string x in Me.Shown) if (x.StartsWith(kind, StringComparison.Ordinal)) return x; return null; }
         bool Remember(string note) { if (Me.Shown.Contains(note)) return false; Me.Shown.Add(note); return true; }
         /// <summary>false: this character has another class than the build needs. A class that isn't known yet is no reason to complain.</summary>
@@ -60,8 +65,12 @@ namespace BuildGuide
             if (s == change) return new Mark(false, began, Sources.Log); if (s.Kind != Kind.Trial) return null; List<DateTime> l = new List<DateTime>(); foreach (KeyValuePair<string, DateTime> p in Me.Points) if (Crowned(p.Key)) l.Add(p.Value); l.Sort(); int i = 0; foreach (Step y in trials) { if (y == s) break; i += y.Ascendancy > 0 ? y.Ascendancy : 2; } return i < l.Count ? new Mark(false, l[i], Sources.Log) : null;
         }
         public int Done { get { Work(); return done; } }
-        /// <summary>The level that counts for the build: his own, but the one before the big change (64) as long as he hasn't begun it.</summary>
+        /// <summary>The level that counts for the build: his own, but the one before the big change (64) as long as he hasn't begun it, and the one of the big change when he has done it a little too early.</summary>
         public int BuildLevel { get { Work(); return OldWay(); } }
+        /// <summary>Does this item, rune or skill of the build count now? Its time has come and isn't over, his level is high enough for it, and what has to be done before it is settled. As long as it doesn't, the older one counts.</summary>
+        public bool Counts(Step s) { Work(); return s != null && ids.TryGetValue(s.Id, out s) && (s.Wear != null ? Timely(s) : s.Gem != null && s.Level <= OldWay() && !Gone(s) && !Waits(s)); }
+        /// <summary>Its level is there, but this has to be done first: Way of the Stonefist before the gloves with three lines. Null when nothing is in the way.</summary>
+        public Step WaitsFor(Step s) { Work(); return s != null && ids.TryGetValue(s.Id, out s) && !Over(state[s.Order]) && s.Level <= OldWay() && Waits(s) ? ids[s.After] : null; }
         /// <summary>Unspent passive points, -1 when it isn't known for sure.</summary>
         public int PointsToSpend { get { Work(); return spend; } }
 
@@ -69,20 +78,29 @@ namespace BuildGuide
         void Work()
         {
             long s = Me.Level * 31L + Me.Points.Count * 1009L + Me.Refunds.Count * 100003L + Me.Marks.Count * 10000019L + Me.QuestPoints * 7919L + Me.Shown.Count * 65537L + Me.PointsAt.Ticks + Me.LevelAt.Ticks * 3 + Me.AreaAt.Ticks * 5 + (Me.PointsWhole ? 1 : 0) + Me.Class.Length * 13L; if (!stale && s == stamp) return;      // another guide may have been in charge of the same character meanwhile
-            stale = false; stamp = s; later.Clear(); unseen.Clear(); done = 0; spend = -1; Places(); bool fits = Fits; Crown(); foreach (Step x in Steps) if (x.Take == null && x.Kind != Kind.Trial && x.Gem == null && x.Kind != Kind.Change) state[x.Order] = Plain(x);
-            gate = Missing().Count == 0; Points(); foreach (Step x in Steps) if (x.Gem != null || x.Kind == Kind.Change) state[x.Order] = Plain(x); List<Step> l = new List<Step>();
+            stale = false; stamp = s; later.Clear(); unseen.Clear(); done = 0; spend = -1; Places(); bool fits = Fits, again; int rounds = 0; State[] was = new State[bound.Count];
+            do
+            {
+                for (int i = 0; i < was.Length; i++) was[i] = state[ids[bound[i].After].Order]; Crown(); foreach (Step x in Steps) if (x.Take == null && x.Kind != Kind.Trial && x.Gem == null && x.Kind != Kind.Change) state[x.Order] = Plain(x);
+                gate = Missing().Count == 0; Points(); foreach (Step x in Steps) if (x.Gem != null || x.Kind == Kind.Change) state[x.Order] = Plain(x); again = false; for (int i = 0; i < was.Length; i++) again |= was[i] != state[ids[bound[i].After].Order];
+            }
+            while (again && ++rounds < 5);      // once more when something moved that others wait for: the helmet waits for a point, a point for the chest
+            List<Step> l = new List<Step>();
             foreach (Step x in Steps) { State t = state[x.Order]; Step main; if (t == State.Done) done++; if (!begun && mates.TryGetValue(x, out main) && !Over(state[main.Order])) continue; if (fits && t == State.Now) (Aside(x) ? unseen : l).Add(x); else if (fits && t == State.Later) later.Add(x); }
-            l.Sort(delegate(Step x, Step y) { int a = Group(x), b = Group(y), c = a != b ? a.CompareTo(b) : a > 2 ? y.Level.CompareTo(x.Level) : 0; return c != 0 ? c : Place(x, a).CompareTo(Place(y, b)); }); int k = 0; for (int i = 0; i < l.Count; i++) { Step w; if (l[i].Take != null && l[i].Take.Trial == 0) l[i] = way[k++]; else if (!begun && words.TryGetValue(l[i], out w)) l[i] = w; else if (l[i] == change) l[i] = Reminded(); } open = Bundle(l);
-            unseen.Sort(delegate(Step x, Step y) { int c = y.Level.CompareTo(x.Level); if (c == 0) c = y.Must.CompareTo(x.Must); return c != 0 ? c : x.Order.CompareTo(y.Order); }); for (int i = 0; i < unseen.Count; i++) { Step w; if (!begun && words.TryGetValue(unseen[i], out w)) unseen[i] = w; }
+            l.Sort(delegate(Step x, Step y) { int a = Group(x), b = Group(y), c = a != b ? a.CompareTo(b) : a > 2 ? CameAt(y).CompareTo(CameAt(x)) : 0; return c != 0 ? c : Place(x, a).CompareTo(Place(y, b)); }); int k = 0; for (int i = 0; i < l.Count; i++) { Step w; if (l[i].Take != null && l[i].Take.Trial == 0) l[i] = way[k++]; else if (!begun && words.TryGetValue(l[i], out w)) l[i] = w; else if (l[i] == change) l[i] = Reminded(); } open = Bundle(l);
+            unseen.Sort(delegate(Step x, Step y) { int c = y.Level.CompareTo(x.Level); if (c == 0) c = y.Must.CompareTo(x.Must); return c != 0 ? c : x.Order.CompareTo(y.Order); }); Queue(later); Queue(unseen); for (int i = 0; i < unseen.Count; i++) { Step w; if (!begun && words.TryGetValue(unseen[i], out w)) unseen[i] = w; }
         }
+        /// <summary>What has to wait for another step stands behind it: first the helmet, then the point that needs it.</summary>
+        void Queue(List<Step> l) { foreach (Step s in bound) { int i = l.IndexOf(s), k = i < 0 ? -1 : l.FindIndex(delegate(Step x) { return x.Id == s.After; }); if (k > i) { l.Insert(k + 1, s); l.RemoveAt(i); } } }
         /// <summary>The big change, with what he should look at first because nothing could show it.</summary>
         Step Reminded()
         {
             List<string> l = new List<string>(); foreach (KeyValuePair<Need, Step> p in wants) if (state[p.Value.Order] == State.Now && Aside(p.Value)) l.Add(Small(Plan.Nice(p.Key.Do))); if (l.Count == 0) return change; if (reminded != null && reminded.How.Count > 0 && reminded.How[0].Length > 0 && remindedFor == l.Count) return reminded;
-            Step s = new Step(); s.Id = change.Id; s.Kind = change.Kind; s.Level = change.Level; s.Order = change.Order; s.Do = change.Do; s.Why = change.Why; s.Must = true; s.How.Add("I couldn’t see if you did this: " + string.Join(", ", l.ToArray()) + "."); s.How.AddRange(change.How); remindedFor = l.Count; return reminded = s;
+            Step s = new Step(); s.Id = change.Id; s.Kind = change.Kind; s.Level = change.Level; s.Order = change.Order; s.Do = change.Do; s.Why = change.Why; s.Must = true; s.How.Add("I couldn’t see if you did this: " + (l.Count > 5 ? string.Join(", ", l.ToArray(), 0, 4) + " and " + (l.Count - 4) + " more." : string.Join(", ", l.ToArray()) + ".")); s.How.AddRange(change.How); remindedFor = l.Count; return reminded = s;
         }
         Step reminded; int remindedFor;
         /// <summary>Points settle themselves as soon as the log shows them, so they never hide behind something he forgot to tick. Among the things only he can tick the newest level comes first: the small view moves on also when he never ticks anything.</summary>
+        int CameAt(Step s) { KeyValuePair<int, double> c; return s.After.Length > 0 && came.TryGetValue(s.Id, out c) ? Math.Max(s.Level, c.Key) : s.Level; }
         int Group(Step s) { if (s == fight && Fighting != null) return -1; if (s.Take != null || s == change) return 0; if (Me.Level >= big && !begun && wants.Exists(delegate(KeyValuePair<Need, Step> p) { return p.Value == s; })) return 1; if (s.Kind == Kind.Quest || s.Kind == Kind.Trial) return In(s, Me.Area) ? 2 : s.Area.Length == 0 ? 3 : given.Contains(s.Id) ? 4 : 5; return 3; }
         int Place(Step s, int group) { return group == 1 ? wants.FindIndex(delegate(KeyValuePair<Need, Step> p) { return p.Value == s; }) : s.Order; }
         static string Bare(string s) { return s.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'); }
@@ -91,9 +109,24 @@ namespace BuildGuide
         State Plain(Step s)
         {
             if (Marked(s, false)) return State.Done; if (Marked(s, true)) return State.Skipped; int lvl = Me.Level; if (s == change) return begun ? State.Done : lvl >= big && gate ? State.Now : State.Later;
-            if (s.Wear != null) { if (s.Wear.Until > 0 && OldWay() > s.Wear.Until) return State.Replaced; foreach (Step x in Steps) if (x.Wear != null && x.Wear.Slot == s.Wear.Slot && x.Level > s.Level && Reached(x) && (!x.Wear.RuneOnly || s.Wear.RuneOnly) && !Marked(x, true)) return State.Replaced; return Reached(s) && !Weak(s) ? State.Now : State.Later; } if (s.Kind == Kind.Buy && s.Level == 1 && lvl > 1) return State.Replaced;      // "Buy before you start"
-            if (s.Gem != null) { lvl = OldWay(); if (s.Gem.Until > 0 && (lvl > s.Gem.Until || begun && s.Level < big && s.Gem.Until <= big)) return State.Replaced; } if (s.Kind == Kind.Change) { if (begun && s.Level < big) return State.Replaced; string same = Bare(s.Do); foreach (Step x in Steps) if (x.Kind == Kind.Change && x.Level > s.Level && x.Level <= lvl && x != change && Bare(x.Do) == same) return State.Replaced; }      // "Raise both main gems to level 4" takes the place of "... level 3"
-            if (s.Kind == Kind.Quest) return act > 0 && s.Act > act ? State.Later : lvl >= s.Level || s.Act > 0 && act > s.Act || Visited(s) ? State.Now : State.Later; return lvl >= s.Level ? State.Now : State.Later;
+            if (s.Wear != null) { if (s.Wear.Until > 0 && OldWay() > s.Wear.Until && !Kept(s)) return State.Replaced; foreach (Step x in Steps) if (x.Wear != null && x.Wear.Slot == s.Wear.Slot && x.Level > s.Level && Reached(x) && !Waits(x) && (!x.Wear.RuneOnly || s.Wear.RuneOnly) && !Marked(x, true)) return State.Replaced; return Reached(s) && !Weak(s) && !Waits(s) ? State.Now : State.Later; } if (s.Kind == Kind.Buy && s.Level == 1 && lvl > 1) return State.Replaced;      // "Buy before you start"
+            if (s.Gem != null) { lvl = OldWay(); if (Gone(s)) return State.Replaced; } if (s.Kind == Kind.Change) { if (begun && s.Level < big && !s.After.StartsWith("p:", StringComparison.Ordinal)) return State.Replaced; string same = Bare(s.Do); foreach (Step x in Steps) if (x.Kind == Kind.Change && x.Level > s.Level && x.Level <= lvl && x != change && Bare(x.Do) == same) return State.Replaced; }      // "Raise both main gems to level 4" takes the place of "... level 3"
+            if (s.Kind == Kind.Quest) return act > 0 && s.Act > act ? State.Later : lvl >= s.Level || s.Act > 0 && act > s.Act || Visited(s) ? State.Now : State.Later; return (anew.Contains(s) ? OldWay() : lvl) >= s.Level && !Waits(s) ? State.Now : State.Later;
+        }
+        /// <summary>What has to be done before it isn't settled yet: not done, not skipped, and nothing newer has taken its place.</summary>
+        bool Unsettled(string after, out Step first) { first = null; return after.Length > 0 && ids.TryGetValue(after, out first) && !Over(state[first.Order]); }
+        /// <summary>It has to wait for another step, but never for ever: what nobody can check counts as done once it has stepped aside. The point of a trial doesn't come any more when he skipped the trial or has spent its points on something else, and when nobody can check the trial he probably has it.</summary>
+        bool Waits(Step s) { return Waits(s.After); }
+        bool Waits(string after)
+        {
+            Step x; if (!Unsettled(after, out x)) return false; if (state[x.Order] == State.Later && x.Take != null && x.Take.Trial > 0 && x.Take.Trial <= trials.Count) { x = trials[x.Take.Trial - 1]; if (Over(state[x.Order])) return state[x.Order] != State.Skipped && crown.Exists(delegate(Step c) { return state[c.Order] == State.Now; }); } return state[x.Order] != State.Now || !Aside(x);
+        }
+        /// <summary>The time of this skill is over.</summary>
+        bool Gone(Step s) { return s.Gem.Until > 0 && (s.Gem.Until < OldWay() || begun && s.Level < big && s.Gem.Until <= big) && !Kept(s); }
+        /// <summary>Its time is over, but what follows it can't be used yet: it waits for something, or needs a higher level (he has made the big change too early). An item also stays as long as he doesn't have a point that ends its time: the life flask until Chaos Inoculation.</summary>
+        bool Kept(Step s)
+        {
+            int next = (s.Wear != null ? s.Wear.Until : s.Gem.Until) + 1; return Steps.Exists(delegate(Step x) { return x.Level == next && x.Level <= OldWay() && (x.Take != null ? s.Wear != null && x.After.Length > 0 && state[x.Order] != State.Done : s.Wear != null ? x.Wear != null && x.Wear.Slot == s.Wear.Slot && (x.Wear.NeedLevel > Me.Level || Waits(x)) : x.Gem != null && x.Gem.Name == s.Gem.Name && Waits(x)); });
         }
         /// <summary>He can't put it on: his Strength, Dexterity or Intelligence is known and too low.</summary>
         bool Weak(Step s) { Known k; return s.Wear != null && !s.Wear.RuneOnly && Short(s.Wear.Str, s.Wear.Dex, s.Wear.Int, out k).Length > 0; }
@@ -110,10 +143,10 @@ namespace BuildGuide
         /// <summary>It comes up (again) now.</summary>
         void ComesUp(string id, int level) { string old = Me.Shown.Find(delegate(string x) { return x.StartsWith(Came + id + "=", StringComparison.Ordinal); }); if (old != null) Me.Shown.Remove(old); Me.Shown.Add(Came + id + "=" + level + "|" + lived.ToString("0", CultureInfo.InvariantCulture)); stale = true; }
 
-        /// <summary>His level, but until he begins the big change only the old build counts: skills, buttons, gear.</summary>
-        int OldWay() { return Me.Level >= big && !begun ? big - 1 : Me.Level; }
+        /// <summary>His level, but until he begins the big change only the old build counts: skills, buttons, gear. Has he begun it too early, the new one counts from level 65 on: that is what nearly all of its things need.</summary>
+        int OldWay() { return Me.Level >= big && !begun ? big - 1 : begun && Me.Level < big && Me.Level >= Grown ? big : Me.Level; }
         /// <summary>Things on the list for the big change are wanted before it, everything else of the new build after it.</summary>
-        bool Reached(Step s) { return s.Level <= (words.ContainsKey(s) || mates.ContainsKey(s) ? Me.Level : OldWay()); }
+        bool Reached(Step s) { return s.Level <= (words.ContainsKey(s) || mates.ContainsKey(s) ? Math.Max(Me.Level, OldWay()) : OldWay()) && (s.Wear == null || s.Wear.NeedLevel <= Me.Level); }
 
         /// <summary>Trials and ascendancy points. The log shows no trial, but it shows the points: two for each.</summary>
         void Crown()
@@ -135,19 +168,22 @@ namespace BuildGuide
             foreach (string id in Me.Points.Keys) { if (!Normal(id)) continue; have.Add(Game.NodeOf(id).Num); Spot p; int set = 0; if (spots.TryGetValue(id, out p)) set = SetOf(p); else strange++; if (set == 1) one++; else if (set == 2) two++; else by++; }
             foreach (Spot p in spots.Values)
             {
-                int n = Count(p), i = 0; bool has = Me.Points.ContainsKey(p.Key), said = !has && n % 2 == 1, known = has || said || Me.Refunds.ContainsKey(p.Key); if (n == 0 && !known && p.S.Level <= before && !Marked(p.S, true)) { blind.Add(p.S); said = true; } if (said) { ticked++; if (p.Node != null) have.Add(p.Node.Num); }
-                for (Spot q = p; q != null; q = q.After, i++) state[q.S.Order] = i < n ? known || Marked(q.S, false) ? State.Done : State.Replaced : Marked(q.S, true) ? State.Skipped : State.Later; if (blind.Contains(p.S)) state[p.S.Order] = State.Now;
+                int n = Count(p), i = 0; bool has = Me.Points.ContainsKey(p.Key), said = !has && n % 2 == 1, known = has || said || Me.Refunds.ContainsKey(p.Key); Spot probably = null; int past = n;
+                if (!known) for (Spot q = Nth(p, n); q != null && q.S.Level <= before - (q.S.Take.Out || q.S.After.Length > 0 ? 2 : 0) && !Marked(q.S, true) && (!q.Big || begun || Me.Level >= big && !q.S.Take.Out); q = q.After) { probably = q; past++; }      // nobody has seen it, but it lies behind him: he has taken it, given it back and taken it again as the build says. A refund only when he was that far for sure
+                if (probably != null && probably.S.Take.Out) probably = null; if (probably != null) { blind.Add(probably.S); said = true; } if (said) { ticked++; if (p.Node != null) have.Add(p.Node.Num); }
+                for (Spot q = p; q != null; q = q.After, i++) state[q.S.Order] = i < n ? known || Marked(q.S, false) ? State.Done : State.Replaced : i < past ? State.Replaced : Marked(q.S, true) ? State.Skipped : State.Later; Step first; if (probably != null) state[probably.S.Order] = Unsettled(probably.S.After, out first) ? State.Later : State.Now;      // Chaos Inoculation without the right helmet kills: he isn't even asked about it before that is settled
             }
             int pairs = Pairs(strange, Me.SetPoints - Math.Max(one, two)), k = Me.Level - 1 + Me.QuestPoints - by - Math.Max(one, two) - ticked + pairs; bool exact = Me.PointsWhole && k + ticked >= 0; int sure = exact ? 0 : Fresh(); k = Math.Max(k, sure); if (exact) { k = Math.Max(0, k); if (pairs == 0) spend = k; }      // more points than he can have, or not all of them known: something is missing in the log. Then what he got and spent since it began must do
             List<Spot> held = new List<Spot>(), spare = new List<Spot>(); HashSet<string> soon = new HashSet<string>();
             foreach (Spot p in tree)
             {
-                State s = state[p.S.Order]; bool out_ = p.S.Take.Out; int num = p.Node == null ? 0 : p.Node.Num; if (s == State.Skipped || blind.Contains(p.S)) continue; if (s != State.Later) { if (!exact && !out_ && s == State.Done) have.Add(num); if (!exact && out_) have.Remove(num); continue; }
+                State s = state[p.S.Order]; bool out_ = p.S.Take.Out; int num = p.Node == null ? 0 : p.Node.Num; if (blind.Contains(p.S)) have.Add(num); if (s == State.Skipped || blind.Contains(p.S) || s == State.Later && !out_ && Waits(p.S)) continue; if (s != State.Later) { if (!exact && !out_ && s == State.Done) have.Add(num); if (!exact && out_) have.Remove(num); continue; }
                 if (p.Big && !begun && (Me.Level < big || !gate) || !exact && p.S.Level > Me.Level && way.Count >= sure) break; if (out_) { if (soon.Contains(p.Key) || p.S.Level > Me.Level) break; if (!have.Remove(num)) continue; if (p.S.Take.Set == 0) k++; state[p.S.Order] = State.Now; way.Add(p.S); continue; }
                 if (!p.Big && p.After != null && !p.After.Big && Me.Level >= p.After.S.Level) { spare.Add(p); continue; } bool none = false; if (!Touches(p, have)) foreach (Spot b in Bridge(p, have, spare)) { spare.Remove(b); soon.Add(b.Key); if (!Give(b, have, ref k, ref one, ref two)) { none = true; break; } }      // points that would be given back by now: only when there is no other way
                 if (none) break; soon.Add(p.Key); if (!Touches(p, have)) { held.Add(p); continue; } if (!Give(p, have, ref k, ref one, ref two)) break;
                 for (int i = 0; i < held.Count; i++) if (Touches(held[i], have) && Give(held[i], have, ref k, ref one, ref two)) { held.RemoveAt(i); i = -1; }
             }
+            foreach (Step s in crown) if (state[s.Order] == State.Later && s.Take.Trial <= trials.Count) { Step t = trials[s.Take.Trial - 1]; if (state[t.Order] == State.Now && Aside(t)) { blind.Add(s); state[s.Order] = State.Now; } }      // nobody can check this trial, so nobody knows about its points either
             foreach (Spot p in spare) { state[p.S.Order] = State.Replaced; if (state[p.After.S.Order] == State.Later) state[p.After.S.Order] = State.Replaced; } idle = Math.Max(0, exact ? k : sure - way.Count);      // a bridge nobody needs
         }
         /// <summary>The log begins in the middle of his life: only what he got and spent since then is known. So many points are free at least.</summary>
@@ -330,7 +366,7 @@ namespace BuildGuide
         void Diary(string text, string from) { Journal.Write(Me, text, from, now()); }
 
         /// <summary>What has to be told now: first the levels, then the quest where he stands, if he wasn't told when he came (it can take a while until it is known who plays).</summary>
-        void Speak() { if (due) TellLevels(); if (awake && Me.Area.Length > 0 && Me.Area != place && Fits) { Work(); Here(Me.Area); } }
+        void Speak() { if (due) { Work(); Freed(); TellLevels(); } if (awake && Me.Area.Length > 0 && Me.Area != place && Fits) { Work(); Here(Me.Area); } }
         /// <summary>Points that the build gives back early and takes again later: once he has such a point again, nothing would show that it was ever away. So the refund is written down, and also when he takes the point only after the refund was due.</summary>
         void Again(LogLine l, bool live)
         {
@@ -353,10 +389,17 @@ namespace BuildGuide
         void Changes() { stale = true; Settle(); }
         void Settle()
         {
-            touched = false; Work(); if (change != null && gate && !begun && Me.Level >= big && ready == DateTime.MinValue) { Me.Shown.Add(Ready + Json.Time(now())); stale = true; } if (begun != came.ContainsKey("*")) { if (begun) ComesUp("*", Me.Level); else { Me.Shown.RemoveAll(delegate(string x) { return x.StartsWith(Came + "*=", StringComparison.Ordinal); }); stale = true; } Journal.Write(Me, begun ? "the big change has begun" : "the big change was undone", Sources.Log, now()); Work(); } foreach (Step s in unseen) if (aside.Add(s.Id) && noted) Journal.Write(Me, "stepped aside, can't be checked: " + s.Id, "guide", now()); noted = true;
+            touched = false; Work(); Freed(); if (awake) { List<Step> l = Freshly(); if (l.Count > 0) Pop("now:" + l[0].Id, "Now possible", Tone.Step, Lines(this, l)); } if (change != null && gate && !begun && Me.Level >= big && ready == DateTime.MinValue) { Me.Shown.Add(Ready + Json.Time(now())); stale = true; } if (begun != came.ContainsKey("*")) { if (begun) ComesUp("*", Me.Level); else { Me.Shown.RemoveAll(delegate(string x) { return x.StartsWith(Came + "*=", StringComparison.Ordinal); }); stale = true; } Journal.Write(Me, begun ? "the big change has begun" : "the big change was undone", Sources.Log, now()); Work(); } foreach (Step s in unseen) if (aside.Add(s.Id) && noted) Journal.Write(Me, "stepped aside, can't be checked: " + s.Id, "guide", now()); noted = true;
             ulong h = 14695981039346656037UL; foreach (State s in state) h = (h ^ (ulong)s) * 1099511628211UL; DateTime newest = DateTime.MinValue; foreach (Mark m in Me.Marks.Values) if (m.At > newest) newest = m.At; h = Hash(h, Me.Level + "|" + Me.Class + "|" + Me.Area + "|" + spend + "|" + (Late != null) + "|" + CanUndo + "|" + unseen.Count + "|" + newest.Ticks + "|" + (Fighting == null ? "" : fight.Id)); foreach (Warning w in Warnings()) h = Hash(h, w.Id + w.Text + w.Why + w.At.Ticks);
             if (h == seen) return; seen = h; if (Changed != null) Changed();
         }
+        /// <summary>A step that had to wait comes up when the other one is settled, not at its own level: from then on it has its time in front, like any other, and a pop-up tells it. A point only when he has one to spend: otherwise the pop-up of the next level has it.</summary>
+        void Freed()
+        {
+            foreach (Step s in bound) { State t = state[s.Order]; if (t == State.Later && s.Level <= OldWay() && Waits(s)) Remember(Wait + s.Id); else if (Me.Shown.Remove(Wait + s.Id) && t == State.Now) { if (s.Take == null) ComesUp(s.Id, Me.Level); Remember(Free + s.Id); } } if (bound.Count > 0) Work();
+        }
+        /// <summary>Those that came up and weren't told yet. They are now.</summary>
+        List<Step> Freshly() { return bound.FindAll(delegate(Step s) { return Me.Shown.Remove(Free + s.Id) && state[s.Order] == State.Now && Fits; }); }
         readonly HashSet<string> aside = new HashSet<string>(); bool noted;
         static ulong Hash(ulong h, string s) { foreach (char c in s) h = (h ^ c) * 1099511628211UL; return h; }
 
@@ -380,6 +423,8 @@ namespace BuildGuide
         /// <summary>He has been where it happens. A town where he only gets the reward doesn't count.</summary>
         bool Visited(Step s) { foreach (string a in s.Area.Split(' ')) if (a.Length > 0 && been.Contains(a) && !Game.Safe(a)) return true; return false; }
         bool Passed(Step s, int by) { return s.Act > 0 && act > s.Act || s.AreaLevel > 0 && act == s.Act && deep >= s.AreaLevel + by; }
+        /// <summary>He should have it by now. The islands of act 4 can be done in any order: there nothing is left behind before the act is over.</summary>
+        bool Due(Step s) { return Passed(s, 3) && (s.Act != 4 || act > 4); }
         void Enter(LogLine l, bool live, bool late)
         {
             string id = l.Id; Remember(Been + id); foreach (Step s in quests) if (In(s, id) && !Game.Safe(id) && !came.ContainsKey(s.Id)) ComesUp(s.Id, live ? Me.Level : LevelAt(l.At)); string before = walk.Count > 0 ? walk[walk.Count - 1].Value : place; foreach (Step s in quests) if (In(s, id) || !late && In(s, before)) Was(s, l.At); if (late) return; walk.Add(new KeyValuePair<DateTime, string>(l.At, id)); if (walk.Count > 200) walk.RemoveAt(0); int was = act; Places(); string trip = Note(Trip); if (trip != null) Me.Shown.Remove(trip); trip = trip == null ? "" : trip.Substring(Trip.Length); bool home = trip.EndsWith("+");
@@ -436,14 +481,14 @@ namespace BuildGuide
         /// <summary>The import doesn’t show the reward of this quest, and he hasn’t been there since. The game's answer can be some minutes old.</summary>
         bool Lacks(Step s) { DateTime at; if (s.Kind != Kind.Quest || !Rewards.Knows(s.Id) || In(s, Me.Area)) return false; DateTime t = Import; return t != DateTime.MinValue && !Rewards.Proves(s.Id, Me, out at) && Last(s) < t.AddMinutes(-15); }
         /// <summary>... and he should have it by now. Said for a level: after that nobody knows whether he has made up for it.</summary>
-        bool Missed(Step s) { KeyValuePair<int, double> c; return Lacks(s) && (Visited(s) || Passed(s, 3)) && came.TryGetValue(s.Id, out c) && !(Me.Level > c.Key && lived - c.Value >= Enough); }
+        bool Missed(Step s) { KeyValuePair<int, double> c; return Lacks(s) && (Visited(s) || Due(s)) && came.TryGetValue(s.Id, out c) && !(Me.Level > c.Key && lived - c.Value >= Enough); }
         void Bonuses()
         {
             Places(); foreach (Step s in quests) { DateTime at; if (Rewards.Proves(s.Id, Me, out at)) Proves(s, at, Sources.Pob, "its reward is in the import"); else if (Visited(s) && Last(s) == DateTime.MinValue) Was(s, Me.AreaAt); }
             DateTime t = Import; string old = Note(Seen); if (t == DateTime.MinValue || old == Seen + Json.Time(t)) return; if (old != null) Me.Shown.Remove(old); Me.Shown.Add(Seen + Json.Time(t));
             foreach (Step s in quests)
             {
-                if (!Lacks(s) || !Visited(s) && !Passed(s, 3)) continue; Mark m; bool done = Me.Marks.TryGetValue(s.Id, out m) && !m.Skipped; if (done && m.From == Sources.You && (m.At < t.AddMinutes(-15) || Me.Shown.Contains(Yes + Build.Id + "@" + Json.Time(m.At)))) { Me.Marks.Remove(s.Id); done = false; }      // he said so, but the game doesn’t know of it
+                if (!Lacks(s) || !Visited(s) && !Due(s)) continue; Mark m; bool done = Me.Marks.TryGetValue(s.Id, out m) && !m.Skipped; if (done && m.From == Sources.You && (m.At < t.AddMinutes(-15) || Me.Shown.Contains(Yes + Build.Id + "@" + Json.Time(m.At)))) { Me.Marks.Remove(s.Id); done = false; }      // he said so, but the game doesn’t know of it
                 ComesUp(s.Id, Me.Level); if (!done) Journal.Write(Me, "not done after all: " + s.Id + ": its reward isn’t in the import", Sources.Pob, t);
             }
         }
@@ -472,7 +517,7 @@ namespace BuildGuide
         static bool Is(Have1 h, Wear want, string name)
         {
             Item i = h.Item; if (want.Unique && !h.Lines.Contains(name)) return false; if (i == null) return want.Unique && !want.RuneOnly;
-            if (want.RuneOnly) { foreach (string r in want.Runes) if (i.Holds(r) < want.Runes.FindAll(delegate(string x) { return x == r; }).Count) return false; return want.Runes.Count > 0; } if (want.Unique) return want.Base.Length == 0 || i.Base.Length == 0 || Same(i.Base) == Same(want.Base);
+            if (want.RuneOnly) { foreach (string r in want.Runes) if (i.Holds(r) < want.Runes.FindAll(delegate(string x) { return x == r; }).Count) return false; return want.Runes.Count > 0; } if (want.Unique) return (want.Base.Length == 0 || i.Base.Length == 0 || i.Now != null || Same(i.Base) == Same(want.Base)) && (i.NameOnly || !want.Stats.Exists(delegate(Stat x) { return x.Sure && x.Must && i.Value(x.Text) <= 0; }));
             bool any = false; foreach (Stat t in want.Stats) if (t.Must) { any = true; if (i.Value(t.Text) < t.Min) return false; } return any || want.Base.Length > 0 && Same(i.Base) == Same(want.Base);
         }
 
@@ -524,12 +569,13 @@ namespace BuildGuide
                 foreach (KeyValuePair<Need, Step> p in Missing()) lines.Add(NeedLine(p)); bool ready = lines.Count == 0; if (ready) lines.Add(Line(this, Kind.Change, "Everything is ready", change.Why, change)); else lines[0].Text = "Still missing: " + Small(lines[0].Text); foreach (Step s in trials) if (state[s.Order] == State.Now) Remember("trial:" + s.Id);
                 Pop(id, Range(from, to) + ": " + Small(change.Do), ready ? Tone.Good : Tone.Warning, lines); return;
             }
-            List<Step> l = NewPoints(to - from + 1);
+            List<Step> l = NewPoints(to - from + 1), free = Freshly();
             foreach (Step s in Steps)
             {
-                if (s.Take != null || state[s.Order] != State.Now && !(state[s.Order] == State.Later && Reached(s) && Weak(s)) || s.Id.StartsWith("need:", StringComparison.Ordinal)) continue; bool here = s.Level >= from && s.Level <= to;
+                if (s.Take != null || state[s.Order] != State.Now && !(state[s.Order] == State.Later && Reached(s) && Weak(s) && !Waits(s)) || s.Id.StartsWith("need:", StringComparison.Ordinal)) continue; bool here = s.Level >= from && s.Level <= to || free.Contains(s);
                 if (s.Kind == Kind.Trial ? Remember("trial:" + s.Id) : here && (s.Kind != Kind.Quest || s.Area.Length == 0)) l.Add(s);      // quests with a place are told when he gets there
             }
+            if (to <= Young) l.RemoveAll(delegate(Step s) { return !Remember(Told + s.Id); });      // a new character of another class: the first build has said some of it already
             Pop(id, Range(from, to), Tone.Step, Lines(this, l)); foreach (KeyValuePair<Need, Step> p in Missing()) if (p.Key.From >= from && p.Key.From <= to && !l.Contains(p.Value)) lines.Add(NeedLine(p)); Pop("soon:" + to, to >= big ? "Before you change the tree" : "Get ready for level " + big, Tone.Warning, lines);
         }
         void TellTrial(Step s) { List<Step> l = new List<Step>(); l.Add(s); Pop("trial:" + s.Id, "You can do a trial now", Tone.Info, Lines(this, l)); }
@@ -573,13 +619,17 @@ namespace BuildGuide
         public Wear WearNow(string slot) { Step s = Slot(slot, false); return s == null ? null : s.Wear; }
         /// <summary>The runes that belong into it at his level.</summary>
         public List<string> RunesNow(string slot) { Step s = Slot(slot, true); return s == null ? new List<string>() : new List<string>(s.Wear.Runes); }
-        Step Slot(string slot, bool runes) { Work(); Step r = null, w; foreach (Step s in Steps) if (s.Wear != null && s.Wear.Slot == slot && (runes || !s.Wear.RuneOnly) && (s.Level <= OldWay() || words.TryGetValue(mates.TryGetValue(s, out w) ? w : s, out w) && s.Level <= Me.Level && w.Do.StartsWith("Wear ", StringComparison.Ordinal)) && (s.Wear.Until == 0 || s.Wear.Until >= OldWay()) && state[s.Order] != State.Skipped) r = s; return r; }
+        Step Slot(string slot, bool runes) { Work(); Step r = null; foreach (Step s in Steps) if (s.Wear != null && s.Wear.Slot == slot && (runes || !s.Wear.RuneOnly) && Timely(s) && state[s.Order] != State.Skipped) r = s; return r; }
+        bool Timely(Step s) { Step w; return (s.Level <= OldWay() || words.TryGetValue(mates.TryGetValue(s, out w) ? w : s, out w) && s.Level <= Me.Level && w.Do.StartsWith("Wear ", StringComparison.Ordinal)) && s.Wear.NeedLevel <= Me.Level && (s.Wear.Until == 0 || s.Wear.Until >= OldWay() || Kept(s)) && !Waits(s); }
         public List<GemPlan> GemsNow()
         {
-            Work(); int lvl = OldWay(); List<GemPlan> l = new List<GemPlan>(); foreach (Step s in Steps) { if (s.Gem == null || s.Level > lvl || s.Gem.Until > 0 && (s.Gem.Until < lvl || begun && s.Level < big && s.Gem.Until <= big)) continue; l.RemoveAll(delegate(GemPlan x) { return x.Name == s.Gem.Name; }); l.Add(s.Gem); } return l;
+            Work(); List<GemPlan> l = new List<GemPlan>(); foreach (Step s in Steps) { if (s.Gem == null || !Counts(s)) continue; l.RemoveAll(delegate(GemPlan x) { return x.Name == s.Gem.Name; }); l.Add(s.Gem); } return l;
         }
-        /// <summary>The keys for his level. The ones for the new tree only after he has changed it.</summary>
-        public Play PlayNow { get { Work(); int l = OldWay(); Play r = null; foreach (Play p in Build.Plays) if (l >= p.From && (l <= p.To || p.To == 0)) r = p; return r; } }
+        /// <summary>The keys for his level. The ones for the new tree only after he has changed it, and those that live from a point only when he has it: one Whirling Assault is enough from the fourth trial on, not from level 75 on.</summary>
+        public Play PlayNow
+        {
+            get { Work(); int l = OldWay(); Play r = null; for (int i = 0; i < Build.Plays.Count; i++) { Play p = Build.Plays[i], next = i + 1 < Build.Plays.Count ? Build.Plays[i + 1] : null; if (l >= p.From && !Waits(p.After) && (l <= p.To || p.To == 0 || next != null && l >= next.From && Waits(next.After))) r = p; } return r; }
+        }
 
         // ---- warnings -------------------------------------------------------------------------------------------------
         static readonly string[] Resist = { "fire", "cold", "lightning", "chaos" }, Attribute = { "str", "dex", "int" };
@@ -588,7 +638,7 @@ namespace BuildGuide
         {
             List<Warning> l = new List<Warning>(); Work(); string name = Plan.Nice(Build.Name); if (!Fits) { Add(l, 2, "class", "This is " + A(Me.Class) + ". " + name + " needs " + A(Build.Class) + ".", "Choose another build or another character in Settings", null, null); return l; } int lvl = Me.Level;
             string asc = Game.AscendancyId(Me.Class); if (asc.Length > 0 && Build.Ascendancy.Length > 0 && asc != Build.Ascendancy) Add(l, 2, "ascendancy", "This is " + A(Me.Class) + ". " + name + " needs " + A(Game.AscendancyName(Build.Ascendancy)) + ".", "The ascendancy points don’t fit", null, null);
-            List<Step> left = Steps.FindAll(delegate(Step s) { return (s.Kind == Kind.Quest || s.Kind == Kind.Trial) && s.Must && Open(s) && (Passed(s, 3) || Missed(s)); }); Known import = left.TrueForAll(Missed) ? new Known(0, Import, Sources.Pob) : null;
+            List<Step> left = Steps.FindAll(delegate(Step s) { return (s.Kind == Kind.Quest || s.Kind == Kind.Trial) && s.Must && Open(s) && !In(s, Me.Area) && (Due(s) || Missed(s)); }); Known import = left.TrueForAll(Missed) ? new Known(0, Import, Sources.Pob) : null;
             if (left.Count == 1) Add(l, 2, "left", (import != null ? "You missed: " : "Left behind: ") + Small(left[0].Do), Gives(left[0]) + Where(left[0]), left[0], import); else if (left.Count > 1) Add(l, 2, "left", (import != null ? "You missed " + left.Count + " permanent bonuses" : left.Count + " permanent bonuses left behind"), Few(left.ConvertAll(delegate(Step s) { return s.Do; })), left[0], import);
             Step bag = quests.Find(delegate(Step s) { return Array.IndexOf(InBag, s.Id) >= 0 && (likely.Contains(s.Id) || Proven(s)) && Missed(s); }); if (bag != null) Add(l, 2, "bag", "Use what is in your bag: " + Gives(bag), "You got it for this: " + bag.Do, bag, new Known(0, Import, Sources.Pob));
             Numbers(l); Attributes(l, lvl); List<KeyValuePair<Need, Step>> miss = begun ? new List<KeyValuePair<Need, Step>>() : Missing().FindAll(delegate(KeyValuePair<Need, Step> p) { return p.Key.From <= lvl && !left.Contains(p.Value); });
@@ -678,11 +728,11 @@ namespace BuildGuide
             Work(); List<Step> l = new List<Step>(); bool whole = Me.PointsWhole, log = whole && Me.PointsFrom != Sources.Pob, old = false; foreach (Spot p in tree) old |= p.Big && p.S.Take.Out && Me.Points.ContainsKey(p.Key); bool past = begun || !whole && !old && Me.Level > big;      // old: he still has points that only the first tree has
             foreach (Step s in Steps)
             {
-                if (Over(state[s.Order]) || s.Level > Me.Level || s.Level >= big && !past && (s.Take != null || s.Gem != null || s == change) || !begun && (s.Kind == Kind.Buy || s.Level >= big) && (mates.ContainsKey(s) || wants.Exists(delegate(KeyValuePair<Need, Step> p) { return p.Value == s; }))) continue;
+                if (Over(state[s.Order]) || s.Level > Me.Level || s.Level >= big && !past && s.Kind != Kind.Quest && s.Kind != Kind.Trial || !begun && (s.Kind == Kind.Buy || s.Level >= big) && (mates.ContainsKey(s) || wants.Exists(delegate(KeyValuePair<Need, Step> p) { return p.Value == s; }))) continue;
                 if (s.Take != null) { if (!whole) l.Add(s); continue; } if (s.Kind == Kind.Trial) { if (!whole && Passed(s, 2)) l.Add(s); continue; } if (s.Kind != Kind.Quest) { l.Add(s); continue; } if (Lacks(s)) continue;
                 bool there = Visited(s); if (s.Area.Length > 0 && !there && (!Passed(s, 2) || s.Level + 1 >= Me.Level) || s.Points > 0 && (log || there) || log && !there) continue; l.Add(s);      // been there and no points came, or never been there: the log says no
             }
-            return l;
+            foreach (Step s in bound) if (l.Contains(s) && Waits(s) && !l.Contains(ids[s.After])) l.Remove(s); return l;      // the log shows that he hasn’t the point for it
         }
     }
     sealed class LateStart { public int Level; public string Where = ""; public int Steps; public List<string> Lines = new List<string>(); }       // Lines: up to 3 short sentences

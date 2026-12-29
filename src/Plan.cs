@@ -42,7 +42,7 @@ namespace BuildGuide
         // ---- the words ------------------------------------------------------------------------------------------------
         static Step Point(Take t, string cls)
         {
-            Step s = new Step(); s.Take = t; s.Kind = t.Out ? Kind.Refund : Kind.Point; Game.Node n = NodeOf(t); bool pick = t.Pick.Length > 0;
+            Step s = new Step(); s.Take = t; s.After = t.After; s.Kind = t.Out ? Kind.Refund : Kind.Point; Game.Node n = NodeOf(t); bool pick = t.Pick.Length > 0;
             s.Do = (t.Out ? "Give back " : "Take ") + (n != null && n.Type == 6 || pick ? "an attribute point" + (pick ? ": " + t.Pick : "") : n != null && n.Type == 3 ? "the jewel socket" : NameOf(t, cls)) + (t.Set > 0 && !t.Out ? " for weapon set " + t.Set : "");
             s.Why = t.Why.Length > 0 ? Nice(t.Why) : t.Out ? "The point is needed elsewhere" : pick ? "+5 " + t.Pick : n == null ? "" : Stats(n.StatsFor(cls)); return s;
         }
@@ -52,7 +52,7 @@ namespace BuildGuide
 
         static Step Gem(GemPlan g, List<GemPlan> all)
         {
-            Step s = new Step(); s.Gem = g; s.Kind = Kind.Gem; s.Level = g.Level; s.Do = (Before(g, all) ? "Change the supports of " : "Add ") + Nice(g.Name); s.Why = Nice(g.Why); s.Must = g.Must;
+            Step s = new Step(); s.Gem = g; s.After = g.After; s.Kind = Kind.Gem; s.Level = g.Level; s.Do = (Before(g, all) ? "Change the supports of " : "Add ") + Nice(g.Name); s.Why = Nice(g.Why); s.Must = g.Must;
             if (g.Supports.Count > 0) s.How.Add("Supports: " + Nice(string.Join(", ", g.Supports.ToArray()))); if (g.Set > 0 && g.Note.IndexOf("weapon set", StringComparison.Ordinal) < 0) s.How.Add("Only in weapon set " + g.Set); if (g.Note.Length > 0) s.How.Add(Nice(g.Note)); return s;
         }
         /// <summary>The build had the same skill before, only with other supports.</summary>
@@ -61,14 +61,14 @@ namespace BuildGuide
         static readonly Regex Tail = new Regex(@"^(.+), (\d.*)$");      // "a Heavy Bow, 170 average hit": the number gets a line of its own
         static Step Gear(Wear w, List<Wear> all)
         {
-            Step s = new Step(); s.Wear = w; s.Kind = w.RuneOnly ? Kind.Rune : Kind.Item; s.Level = Math.Max(w.Level, w.NeedLevel); s.Must = w.Must; string slot = w.Slot, name = Nice(w.Name.Length > 0 ? w.Name : w.Base.Length > 0 ? w.Base : slot), a = Regex.Match(name, "^an? ").Value;
+            Step s = new Step(); s.Wear = w; s.After = w.After; s.Kind = w.RuneOnly ? Kind.Rune : Kind.Item; s.Level = Math.Max(w.Level, w.NeedLevel); s.Must = w.Must; string slot = w.Slot, name = Nice(w.Name.Length > 0 ? w.Name : w.Base.Length > 0 ? w.Base : slot), a = Regex.Match(name, "^an? ").Value;
             foreach (string h in w.How) s.How.Add(Nice(h)); name = name.Substring(a.Length); if (name.StartsWith("Rare ")) name = "rare " + name.Substring(5); bool plural = slot == "Boots" || slot == "Gloves", jewel = slot.StartsWith("Jewel"), use = slot.EndsWith("flask") || slot.StartsWith("Charm") || slot.StartsWith("Coin");
             if (w.RuneOnly) s.Do = "Put " + Runes(w.Runes) + " into " + (a.Length > 0 || w.Name.Length == 0 || name.StartsWith("rare ") ? "your " + slot.ToLowerInvariant() : name);
             else
             {
-                Match m = Tail.Match(name); if (m.Success) { name = m.Groups[1].Value; s.How.Insert(0, m.Groups[2].Value); } bool second = false; foreach (Wear x in all) { if (x == w) break; second |= !x.RuneOnly && x.Name == w.Name && x.Level == w.Level && x.Name.Length > 0; }
-                if (second) a = "a second "; else if (a.Length == 0 && !w.Unique && !plural && !name.StartsWith("Prospero")) a = Regex.IsMatch(name, "^([AEIOaeio]|[Uu](?!ni))") ? "an " : "a ";
-                s.Do = (jewel ? "Put " : use ? "Use " : "Wear ") + a + name + (jewel ? " into a jewel socket" : slot.EndsWith("set 2") ? " in weapon set 2" : "");
+                Match m = Tail.Match(name); if (m.Success) { name = m.Groups[1].Value; s.How.Insert(0, m.Groups[2].Value); } int more = 0; foreach (Wear x in all) { if (x == w) break; if (!x.RuneOnly && x.Name == w.Name && x.Level == w.Level && x.Name.Length > 0) more++; }
+                if (more > 0) a = "a " + new string[] { "second", "third", "fourth", "fifth" }[Math.Min(more, 4) - 1] + " "; else if (a.Length == 0 && !w.Unique && !plural && !name.StartsWith("Prospero")) a = Regex.IsMatch(name, "^([AEIOaeio]|[Uu](?!ni))") ? "an " : "a ";
+                s.Do = (jewel ? "Put " : use ? "Use " : "Wear ") + a + name + (jewel ? more > 0 ? " into a socket" : " into a jewel socket" : slot.EndsWith("set 2") ? " in weapon set 2" : "");
             }
             string need = Needs(w); s.Why = w.Why.Length > 0 ? Nice(w.Why) : need; string said = s.Why + " " + string.Join(" ", s.How.ToArray()); bool known = (w.Str == 0 || said.Contains(w.Str + " Strength")) && (w.Dex == 0 || said.Contains(w.Dex + " Dexterity")) && (w.Int == 0 || said.Contains(w.Int + " Intelligence"));
             if (!known) { s.How.RemoveAll(delegate(string h) { return Regex.IsMatch(h, @"^Needs \d+ (Strength|Dexterity|Intelligence)\.?$"); }); s.How.Insert(0, need); } return s;
@@ -81,7 +81,7 @@ namespace BuildGuide
         /// <summary>"3 Greater Glacial Runes" when they are all the same, otherwise "3 runes".</summary>
         static string Runes(List<string> r)
         {
-            if (r.Count == 0) return "runes"; foreach (string x in r) if (x != r[0]) return r.Count + " runes"; string n = Nice(r[0]); return r.Count > 1 ? r.Count + " " + n + (n.EndsWith("Rune") ? "s" : "") : (n.Split(' ')[0].EndsWith("’s") ? "" : "a ") + n;
+            if (r.Count == 0) return "runes"; foreach (string x in r) if (x != r[0]) return r.Count + " runes"; string n = Nice(r[0]); return r.Count > 1 ? r.Count + " " + n + (n.EndsWith("Rune") ? "s" : "") : (n.StartsWith("The ") || n.Split(' ')[0].EndsWith("’s") ? "" : "a ") + n;
         }
         public static string And(List<string> p) { if (p.Count < 2) return p.Count == 0 ? "" : p[0]; return string.Join(", ", p.ToArray(), 0, p.Count - 1) + " and " + p[p.Count - 1]; }
         public static string Nice(string s) { return s.Replace('\'', '’'); }

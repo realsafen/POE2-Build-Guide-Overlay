@@ -63,7 +63,7 @@ namespace BuildGuide
         /// <summary>"+#% to Fire Resistance" with at least 30 becomes "+30% to Fire Resistance or more".</summary>
         static string Wish(Stat s)
         {
-            string n = s.Min.ToString("0.#", En), t = s.Text; if (t.StartsWith("prop:", StringComparison.Ordinal) || t.StartsWith("sum:", StringComparison.Ordinal)) return t.Substring(t.IndexOf(':') + 1) + ": " + n + " or more"; int i = t.IndexOf('#'); if (i < 0) return t; return t.IndexOf('#', i + 1) < 0 ? t.Substring(0, i) + n + t.Substring(i + 1) + (s.Min > 0 ? " or more" : "") : t + ", " + n + " or more on average";
+            string n = s.Min.ToString("0.#", En), t = s.Text; if (Regex.IsMatch(t, "^(prop|sum|count):")) return t.Substring(t.IndexOf(':') + 1) + ": " + n + " or more"; int i = t.IndexOf('#'); if (i < 0) return t; return t.IndexOf('#', i + 1) < 0 ? t.Substring(0, i) + n + t.Substring(i + 1) + (s.Min > 0 ? " or more" : "") : t + ", " + n + " or more on average";
         }
         static string Plain(string s) { return s.Replace('’', '\'').Replace('‘', '\'').Replace('“', '"').Replace('”', '"').Replace('–', '-').Replace('—', '-').Replace('\u00A0', ' '); }
         /// <summary>For additional_text: { } and &lt; &gt; are marks for colours there.</summary>

@@ -6,7 +6,7 @@ Build it yourself: double-click `build.bat`. It uses the compiler Windows alread
 ## What it reads, and when
 | Source | When | What for |
 |---|---|---|
-| `Client.txt`, the game's log | all the time, new lines within 0.1 s | level, area, passive points, quest points. With the game's option "Output Dialogue To Chat" on (Options, Interface, near the bottom), also what people say: many quests and trials end with a sentence |
+| `Client.txt`, the game's log | all the time, new lines within 0.1 s | level, area, passive points, quest points. With the game's option "Output Dialogue To Chat" on (Options, tab UI, near the bottom), also what people say: many quests and trials end with a sentence |
 | One picture of the game | once, when you press your key for the inventory (I), the skills (G) or the character (C) | the uniques you wear and gold; gems with their levels; resistances, attributes, life, mana, spirit. It is read at once and thrown away, unless you switch on "Keep these pictures" |
 | Clipboard | once, right after you press Ctrl+C in the game | the item or gem under your mouse |
 | `poe_api_response.json` in Path of Building's program folder | when it changes: Path of Building writes the game's whole answer into it each time you press Import | everything at once: gear, runes, gems with supports, points, quest rewards. Resistances, attributes, life and spirit are added up from that. There is no login in this file |
@@ -28,6 +28,7 @@ It never reads the game's memory, never presses a key, and never opens Path of B
 | Plan.cs | makes one list of steps from a build |
 | Guide.cs | what to do now, what comes next, warnings, pop-ups, late start |
 | ItemText.cs, ItemCheck.cs | reads an item text, compares it with the build |
+| Fists.cs | the Monk's gloves: which line they have while he wears them, and which one on the market |
 | Look.cs | reads the picture of the game: compares each slot with the game's own item pictures, only takes what is certain |
 | Journal.cs | a readable journal for each character: what changed, when, and how the program knows it |
 | Pob.cs, BuildFile.cs | Path of Building codes and files, the game's `.build` files |
@@ -35,6 +36,8 @@ It never reads the game's memory, never presses a key, and never opens Path of B
 | Overlay.cs, Draw*.cs, PopWindow.cs | everything you see |
 | App.cs, Keys.cs, Settings.cs, Native.cs ... | puts it together: keys, tray, files, clipboard |
 | Updater.cs, Version.cs, SelfTest.cs | looks for a newer version, checks it, puts it in place, and takes it back if it doesn't start. `tools/release.py` makes the releases on GitHub |
+
+The Monk's gloves: with the ascendancy point Way of the Stonefist the game shows other lines on them while he wears them, so the program turns those back into the ones on the market before it compares them with the build.
 
 The way of one level up: line in the log, `GameLog`, `Roster` (new level), `Guide` (which steps are possible now), `PopWindow`.
 
@@ -57,17 +60,19 @@ The log names nobody after a login, and party members' level lines look like you
 - `gems`: skill, level from and until, supports with the most important first.
 - `steps`: quests with a permanent bonus, trials, changes, things to buy early.
 - `targets`: what the character sheet should show from a level on.
+- `after`, on a point, an item, a gem or a step: the id of the step that has to be done first.
 - `respec`: the big change, and what must be ready before it.
 
-Stats use the game's own words with # for the number: `+#% to Fire Resistance`. Sums: `sum:elemental resistance`, `sum:life`. Properties: `prop:Armour`, `prop:DPS`.
-To change a build: edit the JSON in `builds`, run `python3 tools/make-builds.py` or pack the file with gzip into `data`, then `build.bat`.
+Stats use the game's own words with # for the number: `+#% to Fire Resistance`. Sums: `sum:elemental resistance`, `sum:life`. Properties: `prop:Armour`, `prop:DPS`. Number of lines: `count:added damage lines`.
+To change a build: edit the JSON in `builds`, then double-click `build.bat`, it packs the file into the program. (`tools/make-builds.py` writes all three files anew from the data of the web guide, which isn't in here.)
 
 ## New patch
 `tools/make-data.py` makes the game data again from Path of Building's tree file and the repoe-fork export of the game's tables. Prices and trade links stand in the build files, with their date.
 
 ## Where things come from
-- Passive tree: Path of Building for PoE2 (MIT). Game tables: repoe-fork export.
-- Level 1 to 65: Lazy Exile's levelling guides, sorted and explained in the build guide.
+- Passive tree and the lines of the Monk's gloves: Path of Building for PoE2 (MIT). Game tables: repoe-fork export.
+- Levelling, up to the big change at 65 (Monk: 67): Lazy Exile's levelling guides, sorted and explained in the build guide.
+- Whirling Thunder: the overlay's own version of an idea by Ronarray.
 - Rules for tools: https://www.pathofexile.com/developer/docs
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

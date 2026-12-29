@@ -48,7 +48,7 @@ namespace BuildGuide
         static void Totals(PobFile f)
         {
             Game.Cls cls = Game.ClassOf(f.Class); if (cls == null || f.Trees[0].Nodes.Count == 0 && f.Level > 3 || f.Gear.Count == 0) return; Item all = new Item(); bool life = true; double rod = 0;      // without points or gear the sums would be wrong
-            foreach (Worn w in f.Gear) { if (w.Slot == "Weapon set 2" || w.Slot == "Offhand set 2") continue; Item i = ItemText.Parse(w.Text); if (i == null) return; all.Mods.AddRange(i.Mods); rod += i.Value("prop:Spirit"); }
+            foreach (Worn w in f.Gear) { if (w.Slot == "Weapon set 2" || w.Slot == "Offhand set 2") continue; Item i = ItemText.Parse(w.Text); if (i == null) return; all.Mods.AddRange(i.Now ?? i.Mods); rod += i.Value("prop:Spirit"); }
             List<string> lines = new List<string>(); PobTree t = f.Trees[0]; foreach (int k in t.Nodes) { if (t.Set2.Contains(k) || t.Set3.Contains(k)) continue; string pick; if (t.Picks.TryGetValue(k, out pick)) { lines.Add("+5 to " + pick); continue; } Game.Node n = Game.NodeOf(k); if (n != null) lines.AddRange(n.StatsFor(f.Class)); }
             foreach (string id in f.Rewards) { string[] chosen; if (f.Choices.TryGetValue(id, out chosen)) { lines.AddRange(chosen); continue; } Game.Node n = Game.NodeOf(id); if (n != null) lines.AddRange(n.Stats); }
             foreach (string s in lines) { all.Mods.Add(new Mod(s, "")); if (Regex.IsMatch(s, "less maximum Life|Maximum Life (is|becomes)|granted by Strength|bonuses gained from Attributes|less Attributes", RegexOptions.IgnoreCase)) life = false; }

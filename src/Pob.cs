@@ -454,9 +454,9 @@ namespace BuildGuide
 
         // ---- the same for every build -----------------------------------------------------------------------------------
         static List<Build> own; static List<Step> quests;
-        /// <summary>The two builds of the guide: they know levels, quests and trials.</summary>
+        /// <summary>The builds of the guide: they know levels, quests and trials.</summary>
         public static List<Build> Own() { return own ?? (own = Game.Builds()); }
-        /// <summary>Everything in the campaign that gives something for good, from the two builds of the guide, without what is said for these builds only.</summary>
+        /// <summary>Everything in the campaign that gives something for good, from the builds of the guide, without what is said for one of them only.</summary>
         static List<Step> Quests()
         {
             if (quests != null) return quests; List<Step> r = new List<Step>(); List<Build> own = Own(); foreach (Step s in own.Count > 0 ? own[0].Steps : new List<Step>())

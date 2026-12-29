@@ -4,14 +4,14 @@ using System.IO;
 
 namespace BuildGuide
 {
-    /// <summary>The two builds from the guide through the program's own reader: every name must be known to the program, and writing and reading again must give the same.</summary>
+    /// <summary>All builds from the guide through the program's own reader: every name must be known to the program, and writing and reading again must give the same.</summary>
     static class BuildsTest
     {
         static int bad;
         static void Say(string s) { bad++; Console.WriteLine("  WRONG " + s); }
         static int Main()
         {
-            List<Build> l = Game.Builds(); if (l.Count != 2) Say("builds found: " + l.Count);
+            List<Build> l = Game.Builds(); int files = Directory.GetFiles(Path.Combine(Environment.GetEnvironmentVariable("BUILDGUIDE_DATA") ?? "data", "../builds"), "*.json").Length; if (l.Count != files || files < 3) Say("builds in the program: " + l.Count + ", files: " + files);
             foreach (Build b in l)
             {
                 string file = Path.Combine(Path.Combine(Environment.GetEnvironmentVariable("BUILDGUIDE_DATA") ?? "data", "../builds"), b.Id + ".json");

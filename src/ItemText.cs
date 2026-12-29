@@ -14,20 +14,26 @@ namespace BuildGuide
         public bool Identified = true, Corrupted, Mirrored, IsGem, Unmet;          // Unmet: the game marks a requirement as not met
         public List<string> Lacks = new List<string>(), Tags = new List<string>(); // Lacks: which ones: "Level", "Strength", "Dexterity", "Intelligence". Tags: of a gem ("Attack", "Persistent") or a rune ("Rune", "Soul Core")
         public bool FromPob, NameOnly; public string Price = "";                   // FromPob: the text has no marks for needs. NameOnly: seen in a picture, so only the name is known: no rolls, runes or sockets, and a 0 means nothing. Price: what the seller asks, "2 divine"
-        public List<Mod> Mods = new List<Mod>(); public Dictionary<string, double> Props = new Dictionary<string, double>();      // Props: "Armour", "Evasion Rating", "Energy Shield", "Physical Damage", "Attacks per Second", "DPS" ...
+        public List<Mod> Mods = new List<Mod>(), Now; public Dictionary<string, double> Props = new Dictionary<string, double>();      // Now: only for worn gloves of a Monk with Way of the Stonefist, the lines as they are while he wears them. Mods are the ones on the market then. Props: "Armour", "Evasion Rating", "Energy Shield", "Physical Damage", "Attacks per Second", "DPS" ...
 
-        /// <summary>The number behind a Stat.Text: a line with # ("+#% to Fire Resistance"), a property ("prop:Armour") or a sum ("sum:elemental resistance"). 0 when it isn't there.</summary>
+        /// <summary>The number behind a Stat.Text: a line with # ("+#% to Fire Resistance"), a property ("prop:Armour"), a sum ("sum:elemental resistance") or a number of lines ("count:added damage lines", the only one: runes and the base don't count). 0 when it isn't there.</summary>
         public double Value(string stat)
         {
             if (string.IsNullOrEmpty(stat)) return 0; string s = stat.Trim();
             if (s.StartsWith("prop:", StringComparison.OrdinalIgnoreCase)) return Prop(s.Substring(5).Trim());
             if (s.StartsWith("sum:", StringComparison.OrdinalIgnoreCase)) return Sum(s.Substring(4).Trim().ToLowerInvariant());
+            if (s.StartsWith("count:", StringComparison.OrdinalIgnoreCase)) { int n = 0; List<double> any; foreach (string e in new string[] { "Physical", "Fire", "Cold", "Lightning", "Chaos" }) { string line = Mod.KeyOf("Adds # to # " + e + " Damage to Attacks", out any); if (Mods.Exists(delegate(Mod m) { return m.Key == line && m.Own; })) n++; } return n; }
             List<double> want; string key = Mod.KeyOf(s, out want), other = Other(key); double sum = 0, v;
-            foreach (Mod m in Mods) if (m.Key == key && Fits(want, m.Numbers, out v)) sum += v; else if (other != null && m.Key == other && Fits(want, m.Numbers, out v)) sum -= v;
+            foreach (Mod m in Mods) if (m.Key == key && Fits(want, m.Numbers, out v)) sum += v; else if (other != null && m.Key == other && Fits(want, m.Numbers, out v)) sum -= v; else if (Wider(m.Key, key) && m.Numbers.Count == 1) sum += m.Numbers[0];
             return sum;
         }
-        /// <summary>True when the item has this line at all, whatever the number. Sums and properties always count as there.</summary>
-        public bool Has(string stat) { if (stat.StartsWith("prop:", StringComparison.OrdinalIgnoreCase) || stat.StartsWith("sum:", StringComparison.OrdinalIgnoreCase)) return true; List<double> want; string key = Mod.KeyOf(stat, out want), other = Other(key); foreach (Mod m in Mods) if (m.Key == key || m.Key == other) return true; return false; }
+        /// <summary>"+1 to Level of all Skills" raises melee skills too, and so does one for all attack skills.</summary>
+        static bool Wider(string line, string wish)
+        {
+            const string all = "# to level of all "; return line.StartsWith(all, StringComparison.Ordinal) && wish.StartsWith(all, StringComparison.Ordinal) && line != wish && wish.EndsWith(" skill", StringComparison.Ordinal) && (line == all + "skill" || line == all + "attack skill" && wish == all + "melee skill");
+        }
+        /// <summary>True when the item has this line at all, whatever the number. Sums, numbers of lines and properties always count as there.</summary>
+        public bool Has(string stat) { if (Regex.IsMatch(stat, "^(prop|sum|count):", RegexOptions.IgnoreCase)) return true; List<double> want; string key = Mod.KeyOf(stat, out want), other = Other(key); foreach (Mod m in Mods) if (m.Key == key || m.Key == other) return true; return false; }
 
         /// <summary>How many runes of this name are in it: by name (Path of Building), or worked out from the lines (Ctrl+C, where three equal runes show up as one line with three times the number).</summary>
         public int Holds(string rune)
@@ -99,7 +105,7 @@ namespace BuildGuide
     /// <summary>One line of an item. Line: as written. Text: with # for numbers. Type: "", implicit, enchant, rune, crafted, desecrated, fractured.</summary>
     sealed class Mod
     {
-        public string Text = "", Line = "", Type = "", Key = ""; public List<double> Numbers = new List<double>();      // Key: Text for comparing: no signs, all small, no s at the end of a word ("Has 1 Charm Slot", "Has 2 Charm Slots")
+        public string Text = "", Line = "", Type = "", Key = ""; public List<double> Numbers = new List<double>(); public bool Own { get { return Type != "rune" && Type != "enchant" && Type != "implicit"; } }      // Own: rolled on this item, not put in and not from its base. Key: Text for comparing: no signs, all small, no s at the end of a word ("Has 1 Charm Slot", "Has 2 Charm Slots")
         const string Digits = @"(?<![\p{L}\d.,])[+-]?\d+(?:[.,]\d+)*";
         public Mod() { }
         public Mod(string line, string type)
@@ -127,7 +133,7 @@ namespace BuildGuide
         {
             if (string.IsNullOrEmpty(text) || text.Length > 30000) return null; List<string> l = Lines(text);
             if (l.Count == 0 || !Is(l[0], "Item Class:") && !Is(l[0], "Rarity:")) return null;
-            Item it = new Item(); it.Raw = text; return (l.Contains(Line) ? FromGame(it, l) : FromBuilding(it, l)) ? it : null;
+            Item it = new Item(); it.Raw = text; if (!(l.Contains(Line) ? FromGame(it, l) : FromBuilding(it, l))) return null; Fists.Back(it); return it;
         }
 
         /// <summary>True for an item of the game in another language ("Gegenstandsklasse: Ringe"), so the player can be told to switch to English for the item check.</summary>
@@ -179,7 +185,7 @@ namespace BuildGuide
                 else if (h == "Corrupted" || h == "Twice Corrupted") it.Corrupted = true;
                 else if (h == "Mirrored") it.Mirrored = true;
                 else if (Is(h, "Note:")) { Match m = Regex.Match(After(h), @"^~(?:b/o|price)\s+([\d.,/]+\s+\S+)"); if (m.Success) it.Price = m.Groups[1].Value; }
-                else if (h == "Split" || h == "Sanctified" || h == "Fractured Item") { }
+                else if (h == "Split" || h == "Sanctified" || h == "Fractured Item" || h == "Unmodifiable") { }
                 else if (it.IsGem) { if (p == at) GemHead(it, s); }
                 else if (it.Rarity == "Currency") Loose(it, s);
                 else if (!level || !hasLevel && it.Mods.Count == 0 && Keyed(h) && !IsHead(h) && !Is(h, "Grants Skill:")) foreach (string x in s) Property(it, x);
@@ -262,9 +268,9 @@ namespace BuildGuide
         // average hit and damage per second: the game shows neither, only the damage of each kind and the speed
         static void Damage(Item it)
         {
-            if (it.Slot != "Weapon") return; double hit = 0, speed; bool any = false, mixed = it.Props.ContainsKey("Elemental Damage");
-            foreach (KeyValuePair<string, double> p in it.Props) if (p.Key.EndsWith(" Damage", StringComparison.Ordinal) && !(mixed && (p.Key == "Fire Damage" || p.Key == "Cold Damage" || p.Key == "Lightning Damage"))) { hit += p.Value; any = true; }
-            if (!any) return; it.Props["Average Hit"] = Math.Round(hit, 2); if (it.Props.TryGetValue("Attacks per Second", out speed)) it.Props["DPS"] = Math.Round(hit * speed, 1);
+            if (it.Slot != "Weapon") return; double hit = 0, elements = 0, speed; bool any = false, mixed = it.Props.ContainsKey("Elemental Damage");
+            foreach (KeyValuePair<string, double> p in it.Props) if (p.Key.EndsWith(" Damage", StringComparison.Ordinal) && !(mixed && (p.Key == "Fire Damage" || p.Key == "Cold Damage" || p.Key == "Lightning Damage"))) { hit += p.Value; if (p.Key != "Physical Damage" && p.Key != "Chaos Damage") elements += p.Value; any = true; }
+            if (!any) return; it.Props["Average Hit"] = Math.Round(hit, 2); if (it.Props.TryGetValue("Attacks per Second", out speed)) { it.Props["DPS"] = Math.Round(hit * speed, 1); if (elements > 0) it.Props["Elemental DPS"] = Math.Round(elements * speed, 1); }
         }
         /// <summary>The damage of a weapon from its base, quality and lines, as the game works it out. For items without damage lines (Path of Building).</summary>
         public static void WorkOut(Item it, Game.BaseInfo b)
@@ -317,7 +323,7 @@ namespace BuildGuide
                     }
                     continue;
                 }
-                mods = true; switch (x) { case "Corrupted": case "Twice Corrupted": it.Corrupted = true; continue; case "Mirrored": it.Mirrored = true; continue; case "Unidentified": it.Identified = false; continue; case "Sanctified": case "Split": continue; }
+                mods = true; switch (x) { case "Corrupted": case "Twice Corrupted": it.Corrupted = true; continue; case "Mirrored": it.Mirrored = true; continue; case "Unidentified": it.Identified = false; continue; case "Sanctified": case "Split": case "Unmodifiable": continue; }
                 string type = left-- > 0 ? "implicit" : ""; bool here = true; double range = 0.5;
                 while (x.Length > 0 && x[0] == '{')
                 {

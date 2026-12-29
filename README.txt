@@ -9,8 +9,9 @@ START
    (No such file here? Then this is only the source code. The program: see
    github.com/realsafen/POE2-Build-Guide-Overlay, the link at the top.)
    Windows may say "unknown publisher": click More info, then Run anyway.
-2. Pick your build: Gloomswarm, Shadow, or load another one.
-3. In PoE2: Windowed Fullscreen, language English. Worth it: under Options, Interface, near
+2. Pick your build: Gloomswarm (Huntress), Shadow, Whirling Thunder (Monk), or load
+   another one.
+3. In PoE2: Windowed Fullscreen, language English. Worth it: under Options, tab UI, near
    the bottom, switch on "Output Dialogue To Chat". Then most quests tick themselves the
    moment they are done. (Some players had stutter with it. If so: off again.)
 
@@ -37,7 +38,7 @@ WHAT IT LEARNS BY ITSELF
   resistances and life, when you open your character (C). It looks at one picture each time
   you press the key, and throws it away.
 * Settings, "What I see" shows how fresh all that is, and what you can do.
-* Something wrong? Click the point in the Tree tab, or "Not done after all" on a step.
+* Something wrong? A point: click it in the Tree tab. A step: tab Now, "All", "Not done".
 * Next points on the game's own tree: pick "Build Guide <your character>" once in the build
   list of the passive tree. The file is kept up to date.
 

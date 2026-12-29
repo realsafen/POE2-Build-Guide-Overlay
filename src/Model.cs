@@ -21,15 +21,16 @@ namespace BuildGuide
         public string Area = ""; public int AreaLevel, Act;      // where it happens: the game's area id ("G1_11"). Several ids are divided by a space
         public int Points, Spirit, Ascendancy; // what it gives for good: weapon set points, Spirit, ascendancy points
         public string Bonus = "";              // other permanent bonus in words: "+10% cold resistance"
+        public string After = "";              // id of the step that has to be done first: the places for body runes open with "p:39552"
         public Take Take; public Wear Wear; public GemPlan Gem;  // the entry it was made from, or null
         public int Order;                      // place in the build, set by Plan.Steps
 
         public static Step From(object o)
         {
             Step s = new Step(); s.Id = Json.Str(o, "id"); s.Kind = (Kind)Enum.Parse(typeof(Kind), Json.Has(o, "kind") ? Json.Str(o, "kind") : "Quest", true); s.Level = Math.Max(1, Json.Int(o, "level")); s.Do = Json.Str(o, "do"); s.Why = Json.Str(o, "why"); s.How = Json.Strings(o, "how"); s.Must = Json.Yes(o, "must");
-            s.Area = Json.Str(o, "area"); s.AreaLevel = Json.Int(o, "areaLevel"); s.Act = Json.Int(o, "act"); s.Points = Json.Int(o, "points"); s.Spirit = Json.Int(o, "spirit"); s.Ascendancy = Json.Int(o, "ascendancy"); s.Bonus = Json.Str(o, "bonus"); return s;
+            s.Area = Json.Str(o, "area"); s.AreaLevel = Json.Int(o, "areaLevel"); s.Act = Json.Int(o, "act"); s.Points = Json.Int(o, "points"); s.Spirit = Json.Int(o, "spirit"); s.Ascendancy = Json.Int(o, "ascendancy"); s.Bonus = Json.Str(o, "bonus"); s.After = Json.Str(o, "after"); return s;
         }
-        public Out Write() { return new Out().Put("id", Id).Put("kind", Kind.ToString().ToLowerInvariant()).Put("level", Level).Put("do", Do).Put("why", Why).Put("how", How).Put("must", Must).Put("area", Area).Put("areaLevel", AreaLevel).Put("act", Act).Put("points", Points).Put("spirit", Spirit).Put("ascendancy", Ascendancy).Put("bonus", Bonus); }
+        public Out Write() { return new Out().Put("id", Id).Put("kind", Kind.ToString().ToLowerInvariant()).Put("level", Level).Put("do", Do).Put("why", Why).Put("how", How).Put("must", Must).Put("area", Area).Put("areaLevel", AreaLevel).Put("act", Act).Put("points", Points).Put("spirit", Spirit).Put("ascendancy", Ascendancy).Put("bonus", Bonus).Put("after", After); }
     }
 
     /// <summary>One passive point: take it, or give it back.</summary>
@@ -37,18 +38,18 @@ namespace BuildGuide
     {
         public int Node; public string Id = "";       // the number Path of Building uses, and the name the log and .build files use ("projectiles15")
         public int Level = 1; public bool Out;         // Out: refund it
-        public string Pick = "", Why = "";             // attribute points: "Strength", "Dexterity" or "Intelligence"
+        public string Pick = "", Why = "", After = ""; // Pick: attribute points: "Strength", "Dexterity" or "Intelligence"
         public int Set, Trial;                         // Set: 0 both, 1 or 2 only for that weapon set. Trial: 1 to 4 for ascendancy points (0 for normal ones)
-        public static Take From(object o) { Take t = new Take(); t.Node = Json.Int(o, "node"); t.Id = Json.Str(o, "id"); t.Level = Math.Max(1, Json.Int(o, "level")); t.Out = Json.Yes(o, "out"); t.Pick = Json.Str(o, "pick"); t.Why = Json.Str(o, "why"); t.Set = Json.Int(o, "set"); t.Trial = Json.Int(o, "trial"); return t; }
-        public Out Write() { return new Out().Put("node", Node).Put("id", Id).Put("level", Level).Put("out", Out).Put("pick", Pick).Put("why", Why).Put("set", Set).Put("trial", Trial); }
+        public static Take From(object o) { Take t = new Take(); t.Node = Json.Int(o, "node"); t.Id = Json.Str(o, "id"); t.Level = Math.Max(1, Json.Int(o, "level")); t.Out = Json.Yes(o, "out"); t.Pick = Json.Str(o, "pick"); t.Why = Json.Str(o, "why"); t.Set = Json.Int(o, "set"); t.Trial = Json.Int(o, "trial"); t.After = Json.Str(o, "after"); return t; }
+        public Out Write() { return new Out().Put("node", Node).Put("id", Id).Put("level", Level).Put("out", Out).Put("pick", Pick).Put("why", Why).Put("set", Set).Put("trial", Trial).Put("after", After); }
     }
 
     /// <summary>A stat an item must have. Text is the game's own line with # for the number: "+#% to Fire Resistance". Sums use a name from docs/FORMAT.md: "sum:elemental resistance".</summary>
     sealed class Stat
     {
-        public string Text = ""; public double Min, Good; public bool Must = true;       // Good: from here on it can't get better for this build (0 = more is better)
-        public static Stat From(object o) { Stat s = new Stat(); s.Text = Json.Str(o, "text"); s.Min = Json.Num(o, "min"); s.Good = Json.Num(o, "good"); s.Must = !Json.Yes(o, "nice"); return s; }
-        public Out Write() { return new Out().Put("text", Text).Put("min", Min).Put("good", Good).Put("nice", !Must); }
+        public string Text = ""; public double Min, Good; public bool Must = true, Sure;      // Good: from here on it can't get better for this build (0 = more is better). Sure: a unique with random lines, not every copy has this one
+        public static Stat From(object o) { Stat s = new Stat(); s.Text = Json.Str(o, "text"); s.Min = Json.Num(o, "min"); s.Good = Json.Num(o, "good"); s.Must = !Json.Yes(o, "nice"); s.Sure = Json.Yes(o, "sure"); return s; }
+        public Out Write() { return new Out().Put("text", Text).Put("min", Min).Put("good", Good).Put("nice", !Must).Put("sure", Sure); }
     }
 
     /// <summary>Something to wear from a level on.</summary>
@@ -57,19 +58,19 @@ namespace BuildGuide
         public string Id = "", Slot = "";              // slots: see Slots.All
         public int Level = 1, Until;                   // Until: last level it is worn (0 = open end, or until the next entry for the slot)
         public string Name = "", Base = ""; public bool Unique, Must, RuneOnly;      // RuneOnly: the item stays, only runes change
-        public string Why = ""; public List<string> How = new List<string>();
+        public string Why = "", After = ""; public List<string> How = new List<string>();
         public int NeedLevel, Str, Dex, Int;           // what the item asks for
         public List<Stat> Stats = new List<Stat>(); public List<string> Runes = new List<string>(); public int Sockets;
         public string Price = "", Search = ""; public int BuyAt;    // "up to 2.5 div", link to the trade site, level from which to look for it (0 = when it can be worn)
         public static Wear From(object o)
         {
             Wear w = new Wear(); w.Id = Json.Str(o, "id"); w.Slot = Json.Str(o, "slot"); w.Level = Math.Max(1, Json.Int(o, "level")); w.Until = Json.Int(o, "until"); w.Name = Json.Str(o, "name"); w.Base = Json.Str(o, "base"); w.Unique = Json.Yes(o, "unique"); w.Must = Json.Yes(o, "must"); w.RuneOnly = Json.Yes(o, "runeOnly"); w.Why = Json.Str(o, "why"); w.How = Json.Strings(o, "how");
-            w.NeedLevel = Json.Int(o, "needLevel"); w.Str = Json.Int(o, "str"); w.Dex = Json.Int(o, "dex"); w.Int = Json.Int(o, "int"); foreach (object s in Json.List(o, "stats")) w.Stats.Add(Stat.From(s)); w.Runes = Json.Strings(o, "runes"); w.Sockets = Json.Int(o, "sockets"); w.Price = Json.Str(o, "price"); w.Search = Json.Str(o, "search"); w.BuyAt = Json.Int(o, "buyAt"); return w;
+            w.NeedLevel = Json.Int(o, "needLevel"); w.Str = Json.Int(o, "str"); w.Dex = Json.Int(o, "dex"); w.Int = Json.Int(o, "int"); foreach (object s in Json.List(o, "stats")) w.Stats.Add(Stat.From(s)); w.Runes = Json.Strings(o, "runes"); w.Sockets = Json.Int(o, "sockets"); w.Price = Json.Str(o, "price"); w.Search = Json.Str(o, "search"); w.BuyAt = Json.Int(o, "buyAt"); w.After = Json.Str(o, "after"); return w;
         }
         public Out Write()
         {
             List<object> st = new List<object>(); foreach (Stat s in Stats) st.Add(s.Write());
-            return new Out().Put("id", Id).Put("slot", Slot).Put("level", Level).Put("until", Until).Put("name", Name).Put("base", Base).Put("unique", Unique).Put("must", Must).Put("runeOnly", RuneOnly).Put("why", Why).Put("how", How).Put("needLevel", NeedLevel).Put("str", Str).Put("dex", Dex).Put("int", Int).Put("stats", st).Put("runes", Runes).Put("sockets", Sockets).Put("price", Price).Put("search", Search).Put("buyAt", BuyAt);
+            return new Out().Put("id", Id).Put("slot", Slot).Put("level", Level).Put("until", Until).Put("name", Name).Put("base", Base).Put("unique", Unique).Put("must", Must).Put("runeOnly", RuneOnly).Put("why", Why).Put("how", How).Put("needLevel", NeedLevel).Put("str", Str).Put("dex", Dex).Put("int", Int).Put("stats", st).Put("runes", Runes).Put("sockets", Sockets).Put("price", Price).Put("search", Search).Put("buyAt", BuyAt).Put("after", After);
         }
     }
 
@@ -78,17 +79,17 @@ namespace BuildGuide
     {
         public string Id = "", Name = "", Gem = "";    // Gem: the game's id ("Metadata/Items/Gems/SkillGemHeraldOfIce"), found with Game.Gem(name)
         public int Level = 1, Until, Set;              // Set: 0 both weapon sets, 1 or 2 only that one
-        public List<string> Supports = new List<string>(); public string Why = "", Note = ""; public bool Must;
-        public static GemPlan From(object o) { GemPlan g = new GemPlan(); g.Id = Json.Str(o, "id"); g.Name = Json.Str(o, "name"); g.Gem = Json.Str(o, "gem"); g.Level = Math.Max(1, Json.Int(o, "level")); g.Until = Json.Int(o, "until"); g.Set = Json.Int(o, "set"); g.Supports = Json.Strings(o, "supports"); g.Why = Json.Str(o, "why"); g.Note = Json.Str(o, "note"); g.Must = Json.Yes(o, "must"); return g; }
-        public Out Write() { return new Out().Put("id", Id).Put("name", Name).Put("gem", Gem).Put("level", Level).Put("until", Until).Put("set", Set).Put("supports", Supports).Put("why", Why).Put("note", Note).Put("must", Must); }
+        public List<string> Supports = new List<string>(); public string Why = "", Note = "", After = ""; public bool Must;
+        public static GemPlan From(object o) { GemPlan g = new GemPlan(); g.Id = Json.Str(o, "id"); g.Name = Json.Str(o, "name"); g.Gem = Json.Str(o, "gem"); g.Level = Math.Max(1, Json.Int(o, "level")); g.Until = Json.Int(o, "until"); g.Set = Json.Int(o, "set"); g.Supports = Json.Strings(o, "supports"); g.Why = Json.Str(o, "why"); g.Note = Json.Str(o, "note"); g.Must = Json.Yes(o, "must"); g.After = Json.Str(o, "after"); return g; }
+        public Out Write() { return new Out().Put("id", Id).Put("name", Name).Put("gem", Gem).Put("level", Level).Put("until", Until).Put("set", Set).Put("supports", Supports).Put("why", Why).Put("note", Note).Put("must", Must).Put("after", After); }
     }
 
     /// <summary>Which keys to press between two levels.</summary>
     sealed class Play
     {
-        public int From = 1, To = 100; public List<string> Do = new List<string>(); public string Boss = "";
-        public static Play Read(object o) { Play p = new Play(); p.From = Json.Int(o, "from"); p.To = Json.Int(o, "to"); p.Do = Json.Strings(o, "do"); p.Boss = Json.Str(o, "boss"); return p; }
-        public Out Write() { return new Out().Put("from", From).Put("to", To).Put("do", Do).Put("boss", Boss); }
+        public int From = 1, To = 100; public List<string> Do = new List<string>(); public string Boss = "", After = "";      // After: id of the step these keys need: until then the ones before stay
+        public static Play Read(object o) { Play p = new Play(); p.From = Json.Int(o, "from"); p.To = Json.Int(o, "to"); p.Do = Json.Strings(o, "do"); p.Boss = Json.Str(o, "boss"); p.After = Json.Str(o, "after"); return p; }
+        public Out Write() { return new Out().Put("from", From).Put("to", To).Put("do", Do).Put("boss", Boss).Put("after", After); }
     }
 
     /// <summary>What the character sheet should show from a level on. Names: Stats.All. Only what is listed is checked.</summary>
