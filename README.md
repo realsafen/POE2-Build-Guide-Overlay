@@ -1,15 +1,21 @@
 # POE2 Build Guide Overlay
 
+## [⬇ Download the program](../../releases/latest/download/BuildGuide.zip)
+
+Not the green "Code" button: that only gives the source code, without the program.
+
 A small overlay for Path of Exile 2 on Windows. It shows the next step of your build while you level: point, gem, item, rune or quest. It moves on by itself, so you tick almost nothing.
 
-![The small view and the tree](docs/overlay.png)
+![The tabs Now and Tree](docs/overlay.png)
 
-## Download
+## Start
 
-1. Load **[BuildGuide.zip](../../releases/latest/download/BuildGuide.zip)** and unpack it. All versions stand under [Releases](../../releases).
-2. Start "Build Guide.exe". There is nothing to install, and it needs no admin rights. Windows may say "unknown publisher": click More info, then Run anyway.
+1. Click the download link at the top and unpack the zip.
+2. Open "Build Guide.exe". There is nothing to install, and it needs no admin rights. Windows may say "unknown publisher": click More info, then Run anyway.
 3. In the game: Windowed Fullscreen, language English. The first page of the overlay shows one more switch that is worth it.
 4. Pick a build: Gloomswarm (Huntress), Shadow, or load your own from a Path of Building code or a `.build` file.
+
+All versions stand under [Releases](../../releases).
 
 ## Keys (all can be changed)
 

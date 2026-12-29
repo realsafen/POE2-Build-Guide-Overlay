@@ -6,6 +6,8 @@ Shows the next step of your build while you level: point, gem, item, rune or que
 START
 
 1. Unpack the zip and open "Build Guide.exe". There is nothing to install.
+   (No such file here? Then this is only the source code. The program: see
+   github.com/realsafen/POE2-Build-Guide-Overlay, the link at the top.)
    Windows may say "unknown publisher": click More info, then Run anyway.
 2. Pick your build: Gloomswarm, Shadow, or load another one.
 3. In PoE2: Windowed Fullscreen, language English. Worth it: under Options, Interface, near

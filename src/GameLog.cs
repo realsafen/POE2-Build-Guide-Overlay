@@ -39,8 +39,8 @@ namespace BuildGuide
         public string Newer { get { return newer; } }
         /// <summary>The game writes what NPCs say into its log (option "Output Dialogue To Chat"). With the option on, a voice comes after 6 new campaign areas at the latest (two whole campaigns), so 8 without one mean that it is off.</summary>
         public bool TalkOn { get { return heard && silent < 8; } } public bool TalkOff { get { return silent >= 8; } } public int SilentAreas { get { return silent; } }
-        /// <summary>When he said that he switched the option on: only silence after that means something.</summary>
-        public DateTime TalkSince { set { if (value.Ticks == Interlocked.Read(ref talkSince)) return; Interlocked.Exchange(ref talkSince, value.Ticks); silent = 0; } }
+        /// <summary>When he said that he switched the option on: only what comes after that means something, voices and silence.</summary>
+        public DateTime TalkSince { set { if (value.Ticks == Interlocked.Read(ref talkSince)) return; Interlocked.Exchange(ref talkSince, value.Ticks); silent = 0; heard = false; } }
         /// <summary>One line for the diary.</summary>
         public string Report() { Func<DateTime, string> t = delegate(DateTime x) { return x == DateTime.MinValue ? "never" : x.ToString("dd MMM HH:mm:ss", CultureInfo.InvariantCulture); }; return LinesRead + " lines read, " + LinesUsed + " used. Last line " + t(LastLineAt) + ", area " + t(LastAreaAt) + ", point " + t(LastPointAt) + ". Voices " + (TalkOn ? "on" : TalkOff ? "off" : "not heard yet") + (State.Length > 0 ? ". " + State : ""); }
         volatile bool runs, heard, inGame, away; volatile int silent; volatile string newer; long lineAt, areaAt, pointAt, read, used, since, talkSince; readonly HashSet<string> places = new HashSet<string>(); volatile NewLines unknown; internal double Minute = 60;       // since: lines without a known one. away: the game's window isn't in front. Minute: in seconds, tests make it shorter
@@ -104,7 +104,7 @@ namespace BuildGuide
         internal Func<string> Found = Find;
         void Note(LogLine l)
         {
-            if (l.What == What.Open) inGame = away = false; else if (l.What == What.Talk) { if (l.Name.Length > 0) { heard = true; silent = 0; } } else if ((l.What == What.Take || l.What == What.Refund) && Game.NodeOf(l.Id) != null || l.What == What.RefundAll || l.What == What.Points) Interlocked.Exchange(ref pointAt, l.At.Ticks);
+            if (l.What == What.Open) inGame = away = false; else if (l.What == What.Talk) { if (l.Name.Length > 0 && l.At.Ticks >= Interlocked.Read(ref talkSince)) { heard = true; silent = 0; } } else if ((l.What == What.Take || l.What == What.Refund) && Game.NodeOf(l.Id) != null || l.What == What.RefundAll || l.What == What.Points) Interlocked.Exchange(ref pointAt, l.At.Ticks);
             else if (l.What == What.Area) { inGame = true; Interlocked.Exchange(ref areaAt, l.At.Ticks); Game.Area a = Game.AreaOf(l.Id); if (a != null && a.Kind == "campaign" && places.Add(l.Id + l.Seed) && l.At.Ticks >= Interlocked.Read(ref talkSince)) silent++; if (places.Count > 2000) places.Clear(); }
         }
         /// <summary>A line that doesn't matter. Is it a voice, or "[WINDOW] Lost focus"? And do we know this kind of line? Chat ends here.</summary>
@@ -113,7 +113,7 @@ namespace BuildGuide
             byte c = b[text]; if (c == '[' && to - text >= 19 && b[text + 1] == 'W') { if (b[text + 9] == 'L' && b[text + 14] == 'f') away = true; else if (b[text + 9] == 'G' && b[text + 16] == 'f') away = false; } if (c == '#' || c == '$' || c == '%' || c == '&' || c == '@' || c == '^' || c == '<' || c == '*' || c == '[') return; if (to > from && b[to - 1] == 13) to--;
             if (c != ':')
             {
-                int i = text, most = Math.Min(to - 1, text + 60); while (i < most && b[i] != ':') i++; if (i < most && b[i + 1] == ' ' && Voices.Is(b, from, text, i)) { heard = true; silent = 0; return; }
+                int i = text, most = Math.Min(to - 1, text + 60); while (i < most && b[i] != ':') i++; if (i < most && b[i + 1] == ' ' && Voices.Is(b, from, text, i)) { DateTime t; if (Stamp(b, from, out t) && t.Ticks >= Interlocked.Read(ref talkSince)) { heard = true; silent = 0; } return; }
             }
             int k = from + 20; while (k < text && b[k] != '[') k++; if (unknown != null && (c == ':' || inGame && (b[k + 1] == 'I' || b[k + 1] == 'D'))) unknown.Add(b, from, text, to);      // the engine's warnings are of no use
         }
