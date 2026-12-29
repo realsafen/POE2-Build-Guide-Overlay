@@ -81,10 +81,10 @@ namespace BuildGuide
             stale = false; stamp = s; later.Clear(); unseen.Clear(); done = 0; spend = -1; Places(); bool fits = Fits, again; int rounds = 0; State[] was = new State[bound.Count];
             do
             {
-                for (int i = 0; i < was.Length; i++) was[i] = state[ids[bound[i].After].Order]; Crown(); foreach (Step x in Steps) if (x.Take == null && x.Kind != Kind.Trial && x.Gem == null && x.Kind != Kind.Change) state[x.Order] = Plain(x);
-                gate = Missing().Count == 0; Points(); foreach (Step x in Steps) if (x.Gem != null || x.Kind == Kind.Change) state[x.Order] = Plain(x); again = false; for (int i = 0; i < was.Length; i++) again |= was[i] != state[ids[bound[i].After].Order];
+                bool had = begun; for (int i = 0; i < was.Length; i++) was[i] = state[ids[bound[i].After].Order]; Crown(); foreach (Step x in Steps) if (x.Take == null && x.Kind != Kind.Trial && x.Gem == null && x.Kind != Kind.Change) state[x.Order] = Plain(x);
+                gate = Missing().Count == 0; Points(); foreach (Step x in Steps) if (x.Gem != null || x.Kind == Kind.Change) state[x.Order] = Plain(x); again = had != begun; for (int i = 0; i < was.Length; i++) again |= was[i] != state[ids[bound[i].After].Order];
             }
-            while (again && ++rounds < 5);      // once more when something moved that others wait for: the helmet waits for a point, a point for the chest
+            while (again && ++rounds < 5);      // once more when something moved that others wait for: the helmet waits for a point, a point for the chest. Or when the points have just shown that the big change has begun, as after every start of the program: his gear has to know that too
             List<Step> l = new List<Step>();
             foreach (Step x in Steps) { State t = state[x.Order]; Step main; if (t == State.Done) done++; if (!begun && mates.TryGetValue(x, out main) && !Over(state[main.Order])) continue; if (fits && t == State.Now) (Aside(x) ? unseen : l).Add(x); else if (fits && t == State.Later) later.Add(x); }
             l.Sort(delegate(Step x, Step y) { int a = Group(x), b = Group(y), c = a != b ? a.CompareTo(b) : a > 2 ? CameAt(y).CompareTo(CameAt(x)) : 0; return c != 0 ? c : Place(x, a).CompareTo(Place(y, b)); }); int k = 0; for (int i = 0; i < l.Count; i++) { Step w; if (l[i].Take != null && l[i].Take.Trial == 0) l[i] = way[k++]; else if (!begun && words.TryGetValue(l[i], out w)) l[i] = w; else if (l[i] == change) l[i] = Reminded(); } open = Bundle(l);
