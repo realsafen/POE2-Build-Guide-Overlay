@@ -157,7 +157,7 @@ namespace BuildGuide
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u; if (wrong.Length > 0) y = NoLog(x, y, w) + 7 * u; Step s = guide.Current; bool can = s != null; if (!can && next.Count > 0) s = next[0];
             if (s == null) { y = Words("Nothing to do", 21, true, Ink2, x, y, w, 1); y = Words("You have done everything in this build.", 14.5f, false, Ink2, x, y, w, 2); }
-            else { y = Label(s, can, x, y, w); y = Words(s.Do, 21, true, can ? Ink : Ink2, x, y, w, 3); y = Words(s.Why, 14.5f, false, Ink2, x, y + 1 * u, w, 2); }
+            else { y = Label(s, can, x, y, w); y = Words(s.Do, 21, true, can ? Ink : Ink2, x, y, w, 3); y = Words(s.Why, 14.5f, false, Ink2, x, y + 1 * u, w, 2); y = Words(Before(s), 13.5f, false, Ink2, x, y, w, 2); }
             if (warnings.Count > 0 && wrong.Length == 0) y = Careful(warnings[0], x, y + 7 * u, w, false);
             if (hover != "" && !set.Locked && s != null)
             {

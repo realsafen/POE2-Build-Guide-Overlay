@@ -14,8 +14,13 @@ namespace BuildGuide
         static string NameOf(Item i) { return i == null ? "" : i.Name.Length > 0 ? i.Name : i.Base; }
         static bool Same(string a, string b) { return a.Replace('’', '\'').Equals(b.Replace('’', '\''), StringComparison.OrdinalIgnoreCase); }
         Worn WornAt(string s) { Worn w; return me.Gear.TryGetValue(s, out w) ? w : null; }
-        /// <summary>The next thing for a slot after the character's level.</summary>
-        Wear After(string s) { Wear b = null; foreach (Wear w in guide.Build.Gear) if (w.Slot == s && w.Level > me.Level && (b == null || w.Level < b.Level)) b = w; return b; }
+        /// <summary>The next thing for a slot after the one for now: a later one, one that waits for another step, or from the level of the big change until he begins it what he needs for the change.</summary>
+        Wear After(string s, Wear now) { Wear b = null; foreach (Wear w in guide.Build.Gear) if (w.Slot == s && (now == null || w.Level > now.Level) && (w.Level > me.Level || ForChange(w) || guide.WaitsFor(StepOf(w)) != null) && (b == null || w.Level < b.Level)) b = w; return b; }
+        Step StepOf(Wear w) { return guide.StepOf("gear:" + w.Id); }
+        /// <summary>He has the level for it, but it belongs to the big change, and he hasn't begun that yet: to buy now, to wear then.</summary>
+        bool ForChange(Wear w) { return w != null && w.Level <= me.Level && w.Level > guide.BuildLevel; }
+        /// <summary>What stands in front of the next thing for a slot: when it is its turn.</summary>
+        string Turn(Wear w) { Step first = guide.WaitsFor(StepOf(w)); return first != null ? first.Take != null ? "After " + (first.Take.Pick.Length > 0 ? "+5 " : "") + Plan.NameOf(first.Take, guide.Build.Class) : "Later" : ForChange(w) ? "For the change" : "Level " + w.Level; }
         static string Short(Wear w) { return w.RuneOnly && w.Runes.Count > 0 ? Runes(w.Runes) + " into " + w.Name : Title(w.Name.Length > 0 ? w.Name : w.Base); }
         /// <summary>"a Heavy Bow with 170 average hit" reads well behind "Wear". As a title it is "Heavy Bow with 170 average hit".</summary>
         static string Title(string s) { return Big(s.StartsWith("a ", StringComparison.Ordinal) ? s.Substring(2) : s.StartsWith("an ", StringComparison.Ordinal) ? s.Substring(3) : s); }
@@ -38,7 +43,7 @@ namespace BuildGuide
             y = Words(any == null ? "I don’t know yet what you wear. Press Import in Path of Building, or Ctrl+C on an item in the game." : "What you wear: " + Lower(Source(any.From, any.At)), 13, false, Ink3, x, y, w, 2) + 5 * u;
             foreach (string s in Slots.All)
             {
-                Wear now = guide.WearNow(s), then = After(s); Worn worn = WornAt(s); if (now == null && then == null && worn == null) continue; string name = s, id = "slot " + s; float top = y, k = x + 104 * u; int at = zones.Count; float tall = GearRow(s, now, then, worn, x, k, y, w, true);
+                Wear now = guide.WearNow(s), then = After(s, now); Worn worn = WornAt(s); if (now == null && then == null && worn == null) continue; string name = s, id = "slot " + s; float top = y, k = x + 104 * u; int at = zones.Count; float tall = GearRow(s, now, then, worn, x, k, y, w, true);
                 Add(id, new RectangleF(x - 8 * u, top, w + 16 * u, tall - top), delegate { slot = name; Redraw(); }); y = tall; Rule(x, y, w);
             }
             return y;
@@ -47,22 +52,22 @@ namespace BuildGuide
         {
             string wears = NameOf(Reads(worn)); bool same = now != null && Same(wears, now.Name), more = then != null, other = wears.Length > 0 && !same; float tall = 7 * u + Tall(15.5f) + (more ? Tall(13.5f) : 0) + (other ? Tall(13.5f) : 0) + 7 * u;
             if (hover == "slot " + s) Fill(Raised, x - 8 * u, y, w + 16 * u, tall, 4 * u); y += 7 * u; Put(s, 14, false, Ink3, x, y + 1 * u); float right = StateWord(now == null ? null : guide.StepOf("gear:" + now.Id), x + w, y + 0.5f * u, 14); Put(Fit(now == null ? then == null ? "Not needed" : "Nothing yet" : Short(now), 15.5f, true, right - k), 15.5f, true, now == null ? Ink3 : Ink, k, y); y += Tall(15.5f);
-            if (more) { Put(Fit("Level " + then.Level + ": " + Short(then), 13.5f, false, x + w - k), 13.5f, false, Ink2, k, y); y += Tall(13.5f); } if (other) { Put(Fit("You wear " + wears, 13.5f, false, x + w - k), 13.5f, false, Ink3, k, y); y += Tall(13.5f); } return y + 7 * u;
+            if (more) { bool change = ForChange(then); float end = change ? StateWord(StepOf(then), x + w, y, 13.5f) : x + w; Put(Fit(Turn(then) + ": " + Short(then), 13.5f, false, end - k), 13.5f, false, change ? Ink : Ink2, k, y); y += Tall(13.5f); } if (other) { Put(Fit("You wear " + wears, 13.5f, false, x + w - k), 13.5f, false, Ink3, k, y); y += Tall(13.5f); } return y + 7 * u;
         }
         static string Lower(string s) { return s.Length == 0 ? s : char.ToLowerInvariant(s[0]) + s.Substring(1); }
 
-        /// <summary>One slot, opened: what the item must have, what it asks for, and how to get it.</summary>
+        /// <summary>One slot, opened: what the item must have, what it asks for, and how to get it. What he has to buy for the big change comes first.</summary>
         float Slot(float y)
         {
-            float x = Pad * u, w = (Broad - 2 * Pad) * u; Wear now = guide.WearNow(slot), then = After(slot); Worn worn = WornAt(slot); Item item = Reads(worn); if (!set.Locked) { Button("back", "All slots", x, y, delegate { slot = ""; Redraw(); }); y += (ButtonTall + 9) * u; }
-            if (now != null) y = Piece(now, item, x, y, w); else { Put(slot, 14, false, Ink3, x, y); y = Words(then == null ? "Not needed" : "Nothing yet", 22, true, Ink2, x, y + Tall(14), w, 1); }
+            float x = Pad * u, w = (Broad - 2 * Pad) * u; Wear now = guide.WearNow(slot), then = After(slot, now); Worn worn = WornAt(slot); Item item = Reads(worn); bool change = ForChange(then), has = change && item != null && Same(NameOf(item), then.Name); if (!set.Locked) { Button("back", "All slots", x, y, delegate { slot = ""; Redraw(); }); y += (ButtonTall + 9) * u; }
+            if (change) y = Piece(then, has ? item : null, x, y, w, ", for the change at level " + guide.Build.Respec.Level); else if (now != null) y = Piece(now, item, x, y, w); else { Put(slot, 14, false, Ink3, x, y); y = Words(then == null ? "Not needed" : "Nothing yet", 22, true, Ink2, x, y + Tall(14), w, 1); }
             if (item != null) { y = Head("What you wear", x, y, w); y = Words(NameOf(item) + (item.Name.Length > 0 && item.Base.Length > 0 ? ", " + item.Base : ""), 14.5f, true, Ink2, x, y, w, 2); y = Words(Source(worn.From, worn.At), 13, false, Ink3, x, y, w, 1); if (item.NameOnly) y = Words("I don’t know its rolls yet. Press Ctrl+C on it in the game.", 13.5f, false, Ink2, x, y + 1 * u, w, 2); }
-            if (then != null) { y = Head("Next, at level " + then.Level, x, y, w); y = Piece(then, null, x, y, w); } return y;
+            if (change && now != null) { y = Head("Until then", x, y, w); y = Piece(now, has ? null : item, x, y, w); } else if (!change && then != null) { string first = Before(StepOf(then)); y = Head(first.Length > 0 ? "Next" : "Next, at level " + then.Level, x, y, w); y = Piece(then, null, x, y, w, "", first); } return y;
         }
-        float Piece(Wear g, Item mine, float x, float y, float w)
+        float Piece(Wear g, Item mine, float x, float y, float w, string when = "", string first = "")
         {
-            Step s = guide.StepOf("gear:" + g.Id); bool open = s != null && (guide.StateOf(s) == State.Now || guide.StateOf(s) == State.Later); Put(g.Slot, 14, false, Ink3, x, y); StateWord(s, x + w, y, 14); y += Tall(14);
-            y = Words(Short(g), 22, true, Ink, x, y, w, 2); if (g.Base.Length > 0 && !g.RuneOnly) y = Words(g.Base + (g.Unique ? ", unique" : ""), 14, false, Ink3, x, y, w, 1); y = Words(g.Why, 14.5f, false, Ink2, x, y, w, 3); foreach (string h in g.How) y = Words(h, 14, false, Ink2, x, y + 2 * u, w, 3); y += 7 * u;
+            Step s = guide.StepOf("gear:" + g.Id); bool open = s != null && (guide.StateOf(s) == State.Now || guide.StateOf(s) == State.Later); Put(g.Slot + when, 14, false, Ink3, x, y); StateWord(s, x + w, y, 14); y += Tall(14);
+            y = Words(Short(g), 22, true, Ink, x, y, w, 2); if (g.Base.Length > 0 && !g.RuneOnly) y = Words(g.Base + (g.Unique ? ", unique" : ""), 14, false, Ink3, x, y, w, 1); y = Words(first, 14.5f, false, Ink, x, y, w, 2); y = Words(g.Why, 14.5f, false, Ink2, x, y, w, 3); foreach (string h in g.How) y = Words(h, 14, false, Ink2, x, y + 2 * u, w, 3); y += 7 * u;
             if (g.Stats.Count > 0 && !g.RuneOnly)
             {
                 bool yours = mine != null && !mine.NameOnly && NameOf(mine).Length > 0; float right = x + w, c = yours ? right - 74 * u : right; if (yours) PutRight("Yours", 13, false, Ink3, right, y); PutRight("At least", 13, false, Ink3, c, y); Put("It needs", 13, false, Ink3, x, y); y += Tall(13) + 2 * u;
@@ -74,7 +79,7 @@ namespace BuildGuide
                 y += 5 * u;
             }
             string needs = Needs(g); if (needs.Length > 0) y = Fact("Asks for", needs, x, y, w); string low = Missing(g); if (low.Length > 0) y = Words(low, 13.5f, true, Orange, x + 84 * u, y - 2 * u, w - 84 * u, 2) + 3 * u; if (g.Runes.Count > 0 && !g.RuneOnly) y = Fact("Runes", Runes(g.Runes), x, y, w); else if (g.Sockets > 0 && !g.RuneOnly) y = Fact("Sockets", g.Sockets + " or more", x, y, w);
-            if (g.Price.Length > 0) y = Fact("Price", Big(g.Price) + (guide.Build.Prices.Length > 0 ? " (" + Day(guide.Build.Prices) + ")" : ""), x, y, w);
+            if (g.Price.Length > 0) y = Fact("Price", Big(g.Price) + (guide.Build.Prices.Length > 0 && !g.Price.EndsWith(Guess, StringComparison.Ordinal) ? " (" + Day(guide.Build.Prices) + ")" : ""), x, y, w);
             if (set.Locked) return y + 4 * u; float b = x; y += 6 * u; if (g.Search.Length > 0) { string link = g.Search; b = Button("search " + g.Id, "Copy search", b, y, delegate { host.Copy(link, "Copied. Paste it into your browser."); }); } if (open) { b = Button("done " + s.Id, "Done", b, y, delegate { guide.Tick(s, Sources.You); Redraw(); }); b = Button("skip " + s.Id, "Skip", b, y, delegate { guide.Skip(s); Redraw(); }); } else if (s != null && guide.StateOf(s) != State.Replaced) b = Button("open " + s.Id, "Not done", b, y, delegate { guide.Reopen(s); Redraw(); }); return b > x ? y + (ButtonTall + 4) * u : y;
         }
         float Fact(string what, string t, float x, float y, float w) { Put(what, 14, false, Ink3, x, y + 0.5f * u); return Words(t, 14.5f, false, Ink, x + 84 * u, y, w - 84 * u, 3) + 3 * u; }
@@ -83,6 +88,7 @@ namespace BuildGuide
         {
             List<string> l = new List<string>(); Known at = null; string[] keys = { "str", "dex", "int" }; int[] need = { g.Str, g.Dex, g.Int }; for (int i = 0; i < 3; i++) { Known v; if (need[i] > 0 && me.Stats.TryGetValue(keys[i], out v) && v.Value < need[i]) { l.Add(Num(v.Value) + " " + Sheet.Name(keys[i])); at = v; } } return l.Count == 0 ? "" : "You have only " + string.Join(", ", l.ToArray()) + ". " + Source(at.From, at.At);
         }
+        const string Guess = " (a guess)";      // behind a price that nobody has seen on the market, so it has no date either
         static string Needs(Wear g) { List<string> l = new List<string>(); if (g.NeedLevel > 1) l.Add("Level " + g.NeedLevel); if (g.Str > 0) l.Add(g.Str + " Strength"); if (g.Dex > 0) l.Add(g.Dex + " Dexterity"); if (g.Int > 0) l.Add(g.Int + " Intelligence"); return string.Join(", ", l.ToArray()); }
         static string Day(string s) { DateTime d; return DateTime.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d) ? "price of " + d.ToString("d MMMM", System.Globalization.CultureInfo.InvariantCulture) : s; }
         static string Num(double v) { return v.ToString(Math.Abs(v) >= 1000 ? "#,0" : "0.##", System.Globalization.CultureInfo.InvariantCulture); }
@@ -90,7 +96,8 @@ namespace BuildGuide
         /// <summary>A stat in plain words, and its lowest good value: "Fire Resistance", "25%". A sentence that can't be taken apart keeps its number, then the value is empty.</summary>
         static void Plain(Stat s, out string name, out string val)
         {
-            string t = s.Text; val = Num(s.Min); if (t.StartsWith("prop:", StringComparison.Ordinal)) { name = t.Substring(5); if (name == "DPS") name = "Damage per second"; else if (name == "Average Hit") name = "Damage of one hit"; else if (name == "Evasion Rating") name = "Evasion"; return; }
+            string t = s.Text; val = Num(s.Min); if (t.StartsWith("prop:", StringComparison.Ordinal)) { name = t.Substring(5); if (name == "DPS") name = "Damage per second"; else if (name == "Elemental DPS") name = "Elemental damage per second"; else if (name == "Critical Hit Chance") { val += "%"; } else if (name == "Average Hit") name = "Damage of one hit"; else if (name == "Evasion Rating") name = "Evasion"; return; }
+            if (t.StartsWith("count:", StringComparison.Ordinal)) { name = Big(t.Substring(6)); return; }
             if (t.StartsWith("sum:", StringComparison.Ordinal))
             {
                 name = t.Substring(4); if (name.EndsWith("resistance", StringComparison.Ordinal)) val += "%"; name = name == "elemental resistance" ? "Fire, cold and lightning resistance together" : name == "resistance" ? "All resistances together" : name == "attributes" ? "Strength, Dexterity and Intelligence together" : Big(name); return;
@@ -107,7 +114,14 @@ namespace BuildGuide
             float x = Pad * u, w = (Broad - 2 * Pad) * u; List<GemPlan> l = guide.GemsNow(); GemHave any = null; foreach (GemHave h in me.Gems) if (any == null || h.At > any.At) any = h;
             y = Words(any == null ? "Supports are in order of importance. Fewer sockets? Leave out the last ones." : "What you have: " + Lower(Source(any.From, any.At)), 13, false, Ink3, x, y, w, 2) + 5 * u; if (l.Count == 0) y = Words("No gems yet", 20, true, Ink2, x, y, w, 1);
             for (int i = 0; i < l.Count; i++) { y = Skill(l[i], any != null, x, y, w); if (i < l.Count - 1) Rule(x, y, w); }
-            int n = 0; foreach (Step s in guide.Steps) { if (s.Gem == null || s.Level <= me.Level || n >= 3) continue; if (n++ == 0) y = Head("Next", x, y, w); y = Entry("Level " + s.Level, s.Do, x, y, w); } return y;
+            List<GemPlan> change = ForChange(); if (change.Count > 0) { y = Head("For the change at level " + guide.Build.Respec.Level, x, y, w) - 4 * u; for (int i = 0; i < change.Count; i++) { y = Skill(change[i], false, x, y, w); if (i < change.Count - 1) Rule(x, y, w); } }
+            int n = 0; foreach (Step s in guide.Steps) { string first = s.Gem == null ? "" : Before(s); if (s.Gem == null || s.Level <= Far && first.Length == 0 || n >= 3 || change.Contains(s.Gem)) continue; if (n++ == 0) y = Head("Next", x, y, w); y = Entry(first.Length > 0 ? "Later" : "Level " + s.Level, s.Do, x, y, w, first); } return y;
+        }
+        /// <summary>The gems he needs for the big change, with all supports. Three levels before it he is told to buy them, so from then on they stand here until he has begun it.</summary>
+        List<GemPlan> ForChange()
+        {
+            List<GemPlan> l = new List<GemPlan>(); Respec r = guide.Build.Respec; if (r == null || me.Level < r.Level - 3 || guide.BuildLevel >= r.Level) return l; int lvl = Math.Max(me.Level, r.Level);
+            foreach (GemPlan g in guide.Build.Gems) { if (g.Level < r.Level || g.Level > lvl || g.Until > 0 && g.Until < lvl) continue; l.RemoveAll(delegate(GemPlan x) { return x.Name == g.Name; }); l.Add(g); } return l;
         }
         float Skill(GemPlan g, bool known, float x, float y, float w)
         {

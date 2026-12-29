@@ -20,12 +20,12 @@ namespace BuildGuide
         /// <summary>Which points he has, which three come next and which later. Points of the time after the big change are left out until then: they are another tree.</summary>
         void Points()
         {
-            coming.Clear(); have.Clear(); ahead.Clear(); int end = guide.Build.Respec != null && me.Level < guide.Build.Respec.Level ? guide.Build.Respec.Level : int.MaxValue, shown = 0;
+            coming.Clear(); have.Clear(); ahead.Clear(); int end = guide.Build.Respec != null && Far < guide.Build.Respec.Level ? guide.Build.Respec.Level : int.MaxValue, shown = 0;
             foreach (string id in me.Points.Keys) { Game.Node n = Game.NodeOf(id); if (n != null) have.Add(n.Num); } HashSet<int> seen = new HashSet<int>();      // for points of the build the guide knows better: it also counts ticks and refunds
-            for (int pass = 0; pass < 2; pass++) foreach (Step s in guide.Steps)
+            for (int pass = 0; pass < 3; pass++) foreach (Step s in guide.Steps)
             {
-                if (s.Take == null) continue; Game.Node n = Game.NodeOf(s.Take.Node); if (n == null) continue; State st = guide.StateOf(s); bool trial = st == State.Later && s.Take.Trial > 0 && s.Level <= me.Level;      // trial: waits until he has done one, so the others come first
-                if (pass == 0) { if (seen.Add(n.Num)) have.Remove(n.Num); if (st == State.Done || st == State.Replaced) { if (s.Take.Out) have.Remove(n.Num); else have.Add(n.Num); continue; } } if (st != State.Now && st != State.Later || trial != (pass == 1)) continue;
+                if (s.Take == null) continue; Game.Node n = Game.NodeOf(s.Take.Node); if (n == null) continue; State st = guide.StateOf(s); int turn = st == State.Now ? 0 : s.Take.Trial > 0 && s.Level <= me.Level ? 2 : 1;      // what he can take now comes first, also right after a trial. What waits for a trial comes last
+                if (pass == 0) { if (seen.Add(n.Num)) have.Remove(n.Num); if (st == State.Done || st == State.Replaced) { if (s.Take.Out) have.Remove(n.Num); else have.Add(n.Num); continue; } } if (st != State.Now && st != State.Later || turn != pass) continue;
                 if (shown < 3 || s.Take.Out && st == State.Now) { Stop c = new Stop(); c.Step = s; c.Node = n; c.Can = st == State.Now; coming.Add(c); shown++; } else if (!s.Take.Out && s.Level < end) ahead.Add(n.Num);
             }
             treeSum = 7; foreach (int n in have) treeSum += n * 7919L; foreach (int n in ahead) treeSum += n * 104729L;
@@ -67,7 +67,8 @@ namespace BuildGuide
             }
             return y;
         }
-        string Gives(Stop c) { return c.Step.Take.Pick.Length > 0 && !c.Step.Take.Out ? "+5 " + c.Step.Take.Pick + (c.Step.Why.Length > 0 && !c.Step.Why.StartsWith("+") ? ". " + c.Step.Why : "") : c.Step.Take.Out ? c.Step.Why : string.Join(", ", c.Node.StatsFor(guide.Build.Class)); }
+        /// <summary>The game's own words, but right after a trial the build's: ascendancy points have long sentences.</summary>
+        string Gives(Stop c) { string first = Before(c.Step); if (first.Length > 0) return first; if (c.Can && c.Step.Take.Trial > 0 && c.Step.Take.Why.Length > 0) return c.Step.Why; return c.Step.Take.Pick.Length > 0 && !c.Step.Take.Out ? "+5 " + c.Step.Take.Pick + (c.Step.Why.Length > 0 && !c.Step.Why.StartsWith("+") ? ". " + c.Step.Why : "") : c.Step.Take.Out ? c.Step.Why : string.Join(", ", c.Node.StatsFor(guide.Build.Class)); }
         void Show(Game.Node n) { picked = n; follow = false; eye = new PointF(n.X, n.Y); if (zoom < 0.11f) zoom = Near0; Redraw(); }
 
         /// <summary>The point he clicked: what it gives, when the build takes it, and whether he has it. The log doesn't show everything, so he can correct it.</summary>
@@ -76,7 +77,7 @@ namespace BuildGuide
             string cls = guide.Build.Class; bool has = have.Contains(n.Num); Take t = null, o = null; foreach (Take a in guide.Build.Points) if (a.Node == n.Num) { if (a.Out) o = a; else if (t == null) t = a; }
             string name = t != null && t.Pick.Length > 0 ? t.Pick : n.NameFor(cls), mark = has ? "You have it" : "You don’t have it"; float right = PutRight(mark, 14, true, has ? Green : Ink3, x + w, y + 4 * u) - 6 * u; if (has) { Tick(Green, right - 12 * u, y + 8 * u, 12 * u); right -= 18 * u; }
             y = Words(name, 19, true, Ink, x, y, right - x - 8 * u, 2); foreach (string s in n.StatsFor(cls)) y = Words(s, 14, false, Ink2, x, y, w, 2);
-            string when = t == null ? "Not in this build" : "In this build from level " + t.Level + (o != null ? " to " + o.Level + ", then refund it" : ""); y = Words(when, 14, false, t == null ? Orange : Ink2, x, y, w, 1) + 9 * u;
+            string when = t == null ? "Not in this build" : "In this build from level " + t.Level + (o != null ? " to " + o.Level + ", then refund it" : ""); y = Words(when, 14, false, t == null ? Orange : Ink2, x, y, w, 1); if (t != null) y = Words(Before(guide.Steps.Find(delegate(Step s) { return s.Take == t; })), 14, false, Ink2, x, y, w, 2); y += 9 * u;
             if (n.Type != 5 && n.Type != 4 && !set.Locked) { float b = Button("have", has ? "I don’t have it" : "I have it", x, y, delegate { guide.HavePoint(n.Num, !has); Redraw(); }); Button("back", "Back", b, y, delegate { picked = null; Redraw(); }); y += ButtonTall * u; } return y;
         }
 

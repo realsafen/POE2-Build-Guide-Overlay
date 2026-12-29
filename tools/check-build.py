@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the build files. Exit code 1 when something is wrong. Gaps in Strength, Dexterity or Intelligence are listed, but are no error.
-Run:  python3 -I tools/check-build.py [build.json ...]          without names: both builds of the guide and their packed copies"""
-import json, gzip, base64, os, re, sys
+Run:  python3 -I tools/check-build.py [build.json ...]          without names: all builds of the guide and their packed copies"""
+import json, gzip, base64, math, os, re, sys
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
 def load(p): return json.load(open(p, encoding='utf-8'))
 def plain(s): return s.replace('’', "'")
@@ -15,7 +15,7 @@ KINDS = {'quest', 'trial', 'change', 'buy', 'item', 'rune', 'gem', 'point', 'ref
 LEVELS = [0, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90]          # character level for gem level 1 to 20
 WITH_ITEM = {'Archmage', 'Shadow Illusion', 'Siren’s Scales'}      # skills an item brings along: only the item's own needs count
 FIXED = {"Coward's Legacy": (-20, 20, 0), 'Gloomform': (0, 10, 0), 'Nightscale': (0, 0, 10), 'Greentusk': (0, 10, 0)}      # worst rolls of attributes that every copy has
-SPIRIT = {'Herald of Ice': 30, 'Mana Remnants': 30, 'Withering Presence': 30, 'Ghost Dance': 30, 'Wind Dancer': 30, 'Berserk': 30, 'Eternal Rage': 100, 'Direstrike I': 20, 'Direstrike II': 40}      # from the guide
+SPIRIT = {'Herald of Ice': 30, 'Mana Remnants': 30, 'Withering Presence': 30, 'Ghost Dance': 30, 'Wind Dancer': 30, 'Berserk': 30, 'Eternal Rage': 100, 'Direstrike I': 20, 'Direstrike II': 40, 'Elemental Conflux': 60, 'Charge Regulation': 30}      # from the guide
 def extra(n): return NODE[n][7] if len(NODE[n]) > 7 else {}
 def reach(have, root):
     seen = {root}; todo = [root]
@@ -106,7 +106,7 @@ def check(path):
         if not w.get('price'): bad(n + ': no price')
         for s in w.get('stats', []):
             if s.get('good') and s['good'] < s['min']: bad(n + ': good below min')
-            if STATS and not s['text'].startswith(('prop:', 'sum:', 'Grants Skill')) and same(s['text']) not in STATS: bad(n + ': the game has no line "%s"' % s['text'])
+            if STATS and not s['text'].startswith(('prop:', 'sum:', 'count:', 'Grants Skill')) and same(s['text']) not in STATS: bad(n + ': the game has no line "%s"' % s['text'])
         if w.get('search'):
             q = search(w['search']); want = plain(w['name']) if w.get('unique') else ''
             if q is None: bad(n + ': search link does not decode')
@@ -123,6 +123,9 @@ def check(path):
         for h in b['gems']:
             if h is not g and h['name'] == g['name'] and h['level'] <= g['level'] < (h.get('until') or 101) and h['level'] != g['level']: bad(n + ': the same skill twice at level %d' % g['level'])
     # ---- steps, targets, needs, texts
+    for where, l in (('point', b['points']), ('gear', b['gear']), ('gem', b['gems']), ('step', b['steps'])):
+        for x in l:
+            if x.get('after') and x['after'] not in ids: bad('%s %s waits for %s, which isn\'t there' % (where, x.get('id'), x['after']))
     for s in b['steps']:
         n = 'step ' + s['id']; ar = s.get('area', '').split()
         if s['kind'] not in KINDS: bad(n + ': kind')
@@ -163,12 +166,12 @@ def check(path):
         spirit = sum(v for l, v in spiritAt if l <= level); amulet = worn.get('Amulet', {})
         for w in worn.values():
             for t in w.get('stats', []): spirit += t['min'] * (1.25 if 'Mystic Attunement' in names and w is amulet else 1) if t['text'] == '+# to Spirit' else t['min'] * w.get('sockets', 0) if t['text'] == '+# to Spirit per Socket filled' else 0
-        spirit = int(spirit * (0.75 if 'Reduced Spirit' in names else 1)); use = sum(SPIRIT.get(x, 0) for g in b['gems'] if g['level'] <= level <= (g.get('until') or 100) for x in [g['name']] + g.get('supports', []))
+        spirit = int(spirit * (0.75 if 'Reduced Spirit' in names else 1)); use = sum(SPIRIT.get(x, 0) for g in b['gems'] if g['level'] <= level <= (g.get('until') or 100) for x in [g['name']] + g.get('supports', [])); cheaper = sum(int(m.group(1)) for n in before[level] if before[level][n][0] == 0 for t in NODE[n][6] for m in [re.match(r'(\d+)% increased Reservation Efficiency of (?:non-Minion )?Skills$', t)] if m); use = math.ceil(use / (1 + cheaper / 100))
         if use > spirit: gaps.setdefault(('Spirit', 'the auras', 0), []).append((level, spirit, use))
         nodes = before[level]; ring = 1.25 if any(NODE[n][5] == 'Mystic Attunement' and trialLevel[4] <= level for n in asc) else 1; more = 1.03 if ring > 1 else 1
         for side in (1, 2):
             got = list(start); pct = [0, 0, 0]
-            for n, (s, pick) in nodes.items():
+            for n, (s, pick) in list(nodes.items()) + [(p['node'], (0, '')) for p in b['points'] if p.get('trial') and p['level'] <= level]:
                 if s not in (0, side): continue
                 a = gives(NODE[n][6]); got = [x + y for x, y in zip(got, a)]
                 if pick: got[ATTR.index(pick)] += 5
@@ -220,7 +223,7 @@ def gameLines():
 STATS = gameLines() if os.path.isdir(LINES) else set()
 
 def main():
-    files = sys.argv[1:] or [APP + 'builds/gloomswarm.json', APP + 'builds/shadow.json']; failed = False
+    files = sys.argv[1:] or [APP + 'builds/%s.json' % n for n in ('gloomswarm', 'shadow', 'monk')]; failed = False
     for f in files:
         b, wrong, hints, gaps, sheet, stay = check(f)
         if not sys.argv[1:]:

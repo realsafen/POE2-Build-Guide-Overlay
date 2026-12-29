@@ -82,3 +82,8 @@ A = load(R + 'augments.json'); runes = []
 for k, v in A.items():
     b = B.get(k, {}); runes.append([b.get('name', k.split('/')[-1]), k, {c: [clean(s) for s in (x.get('stat_text') or [])] for c, x in v['categories'].items()}])
 save('items', {'bases': bases, 'uniques': uniques, 'runes': runes})
+
+# ---- gloves of a Monk with "Way of the Stonefist" ----------------------------------------------------------------
+# While he wears them every line is another one. Pairs: [lines on the market, lines while worn]. Armour, evasion and energy shield are left out: Fists of Stone have their own
+L = open(P + 'Data/ModItem.lua', encoding='utf-8').read(); mods = {m[1]: re.findall(r'"([^"]*)"', m[2]) for m in re.finditer(r'\["(\w+)"\] = \{ type = "\w+", affix = "[^"]*", ((?:"[^"]*", )+)statOrder', L)}
+save('gloves', [[mods[k[9:]], v] for k, v in mods.items() if k.startswith('HandWraps') and k[9:] in mods and not k.startswith('HandWrapsLocal')])

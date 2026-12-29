@@ -39,7 +39,7 @@ namespace BuildGuide
             if (now.Count == 0) y = Idle(x, y, w); else for (int i = 0; i < now.Count; i++) y = i == 0 ? First(now[0], x, y, w, can) : full ? Brief(now[i], x, y, w, can) : Second(now[i], x, y, w, can);
             if (unsure.Count > 0) y = NotChecked(x, y, w, can);
             Play p = guide.PlayNow; if (p != null && p.Do.Count > 0) { y = Head("How to play", x, y, w); for (int i = 0; i < p.Do.Count; i++) { Put((i + 1).ToString(), 14, true, Ink3, x, y); y = Words(p.Do[i], 14, false, Ink, x + 17 * u, y, w - 17 * u, 3) + 2 * u; } if (p.Boss.Length > 0) y = Words((p.Boss.StartsWith("Boss", StringComparison.Ordinal) ? "" : "Boss: ") + p.Boss, 13.5f, false, Ink2, x + 17 * u, y, w - 17 * u, 3); }
-            if (next.Count > (now.Count == 0 ? 1 : 0)) { y = Head("Next", x, y, w); for (int i = now.Count == 0 ? 1 : 0; i < next.Count; i++) y = Entry(When(next[i]), next[i].Do, x, y, w); }
+            if (next.Count > (now.Count == 0 ? 1 : 0)) { y = Head("Next", x, y, w); for (int i = now.Count == 0 ? 1 : 0; i < next.Count; i++) y = Entry(When(next[i]), next[i].Do, x, y, w, Before(next[i])); }
             if (near.Count > 0)
             {
                 if (can) ButtonRight("quests", "All quests", x + w, y + 15 * u, delegate { slot = "quests"; Redraw(); }); y = Head("Still open near you", x, y + (can ? 4 : 0) * u, w, y + 9 * u) + (can ? 7 : 0) * u;
@@ -67,7 +67,7 @@ namespace BuildGuide
                 Step s = some[i]; string id = "have " + s.Id, t = Fit(Called(s), 14.5f, true, w - 10 * u); float n = Measure(t, 14.5f, true); if (k > x && k + Measure(t + ",", 14.5f, true) + 7 * u > x + w) { k = x; y += Tall(14.5f) + 3 * u; } bool on = can && hover == id; Put(t, 14.5f, true, on ? Ink : Ink2, k, y);
                 if (on) Fill(Ink, k, y + Tall(14.5f) - 1 * u, n, Math.Max(1, u), 0); if (can) Add(id, new RectangleF(k - 3 * u, y - 2 * u, n + 6 * u, Tall(14.5f) + 4 * u), delegate { guide.Tick(s, Sources.You); Redraw(); }); if (i < some.Count - 1) Put(",", 14.5f, true, Ink3, k + n, y); k += Measure(t + ",", 14.5f, true) + 7 * u;
             }
-            int more = unsure.Count - some.Count; y += Tall(14.5f); if (more > 0) y = Words("And " + more + " more after these", 13, false, Ink3, x, y + 1 * u, w, 1); string hint = Hint("look"); return Words(hint.Length > 0 ? hint : Hint("pob"), 13, false, Ink3, x, y + 2 * u, w, 2) + 2 * u;
+            int more = unsure.Count - some.Count; y += Tall(14.5f); if (more > 0) y = Words("And " + more + " more after these", 13, false, Ink3, x, y + 1 * u, w, 1); string hint = set.Look ? Hint("look") : "Switch on “Look when I open my inventory” in Settings, then gear ticks itself."; return Words(hint.Length > 0 ? hint : Hint("pob"), 13, false, Ink3, x, y + 2 * u, w, 2) + 2 * u;
         }
         /// <summary>The thing itself, without the verb: "Jarngreipr", "Freezing Mark".</summary>
         string Called(Step s) { return s.Wear != null ? Short(s.Wear) : s.Gem != null ? s.Gem.Name.Replace('\'', '’') : s.Do; }
@@ -117,7 +117,7 @@ namespace BuildGuide
         float First(Step s, float x, float y, float w, bool can)
         {
             y = Label(s, true, x, y, w); y = Words(s.Do, 24, true, Ink, x, y, w, 3); y = Words(s.Why, 15.5f, false, Ink2, x, y + 1 * u, w, 3); foreach (string h in s.How) y = Words(h, 14, false, Ink2, x, y + 3 * u, w, 3);
-            if (s.Wear != null && s.Wear.Price.Length > 0) y = Words("Pay " + s.Wear.Price + " at most", 14, false, Ink2, x, y + 3 * u, w, 1); if (can) y = Buttons(s, x, y + 9 * u, true) + 4 * u; return y + (can ? 5 : 10) * u;
+            if (s.Wear != null && s.Wear.Price.Length > 0) y = Words("Pay " + s.Wear.Price, 14, false, Ink2, x, y + 3 * u, w, 1); if (can) y = Buttons(s, x, y + 9 * u, true) + 4 * u; return y + (can ? 5 : 10) * u;
         }
         float Buttons(Step s, float x, float y, bool more)
         {
@@ -141,10 +141,14 @@ namespace BuildGuide
         float Idle(float x, float y, float w)
         {
             if (next.Count == 0) { y = Words("Nothing to do", 24, true, Ink2, x, y, w, 1); return Words("You have done everything in this build.", 15, false, Ink2, x, y, w, 2); }
-            Step s = next[0]; y = Label(s, false, x, y, w); y = Words(s.Do, 24, true, Ink2, x, y, w, 3); y = Words(s.Why, 15.5f, false, Ink2, x, y + 1 * u, w, 3); if (!set.Locked) Button("done " + s.Id, "Done already", x, y + 9 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); return y + (set.Locked ? 6 : 9 + ButtonTall + 8) * u;
+            Step s = next[0]; y = Label(s, false, x, y, w); y = Words(s.Do, 24, true, Ink2, x, y, w, 3); y = Words(s.Why, 15.5f, false, Ink2, x, y + 1 * u, w, 3); y = Words(Before(s), 14, false, Ink2, x, y, w, 2); if (!set.Locked) Button("done " + s.Id, "Done already", x, y + 9 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); return y + (set.Locked ? 6 : 9 + ButtonTall + 8) * u;
         }
-        /// <summary>One line of a list: when in grey, then what.</summary>
-        float Entry(string left, string what, float x, float y, float w) { float k = Measure("After the trial", 14, false) + 12 * u; Put(left, 14, false, Ink3, x, y); return Words(what, 14, true, Ink2, x + k, y, w - k, 2) + 2 * u; }
+        /// <summary>One line of a list: when in grey, then what, and what has to be done before it.</summary>
+        float Entry(string left, string what, float x, float y, float w, string first = "") { float k = Measure("After the trial", 14, false) + 12 * u; Put(left, 14, false, Ink3, x, y); y = Words(what, 14, true, Ink2, x + k, y, w - k, 2); return Words(first, 13, false, Ink3, x + k, y, w - k, 2) + 2 * u; }
+        /// <summary>"First: wear a rare Ancestral Tiara", for a step that has its level but has to wait for another one. Otherwise empty.</summary>
+        string Before(Step s) { Step first = guide.WaitsFor(s); return first == null ? "" : "First: " + Lower(first.Do); }
+        /// <summary>His level, or the one of the big change when he has done that a little too early: up to here the build counts already.</summary>
+        int Far { get { return Math.Max(me.Level, guide.BuildLevel); } }
 
         // ---- questions ------------------------------------------------------------------------------------------
         float Ask(float y)

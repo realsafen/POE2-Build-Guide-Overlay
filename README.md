@@ -13,7 +13,7 @@ A small overlay for Path of Exile 2 on Windows. It shows the next step of your b
 1. Click the download link at the top and unpack the zip.
 2. Open "Build Guide.exe". There is nothing to install, and it needs no admin rights. Windows may say "unknown publisher": click More info, then Run anyway.
 3. In the game: Windowed Fullscreen, language English. The first page of the overlay shows one more switch that is worth it.
-4. Pick a build: Gloomswarm (Huntress), Shadow, or load your own from a Path of Building code or a `.build` file.
+4. Pick a build: Gloomswarm (Huntress), Shadow, Whirling Thunder (Monk), or load your own from a Path of Building code or a `.build` file.
 
 All versions stand under [Releases](../../releases).
 
