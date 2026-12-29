@@ -1,0 +1,61 @@
+BUILD GUIDE FOR PATH OF EXILE 2
+
+Shows the next step of your build while you level: point, gem, item, rune or quest.
+
+
+START
+
+1. Unpack the zip and open "Build Guide.exe". There is nothing to install.
+   Windows may say "unknown publisher": click More info, then Run anyway.
+2. Pick your build: Gloomswarm, Shadow, or load another one.
+3. In PoE2: Windowed Fullscreen, language English. Worth it: under Options, Interface, near
+   the bottom, switch on "Output Dialogue To Chat". Then most quests tick themselves the
+   moment they are done. (Some players had stutter with it. If so: off again.)
+
+It finds the game's log by itself and knows your level, area and points. A new character
+gets the build of its class. Starting late is fine: it reads the old log and asks you once.
+
+
+KEYS (all can be changed under Settings)
+
+F5              open and close
+Ctrl+F5         lock: clicks go through to the game. Again: unlock, drag it, change its size
+Shift+F5        the step is done, or: I wear this item now
+Ctrl+Shift+F5   small view (next step) or big view (Now, Tree, Gear, Gems, Settings)
+Ctrl+C          on an item in the game: wear it, keep the old one, or save it for later
+
+
+WHAT IT LEARNS BY ITSELF
+
+* Level, area, points and most quests: from the game's log, in half a second.
+* Everything at once, with one click: keep Path of Building open and press Import there now
+  and then. Gear, runes, gems, points, quests and resistances are right 3 seconds later.
+  Nothing to save. (Go through a door first, the game gives out new data only then.)
+* What you wear, when you open your inventory (I); gems, when you open your skills (G);
+  resistances and life, when you open your character (C). It looks at one picture each time
+  you press the key, and throws it away.
+* Settings, "What I see" shows how fresh all that is, and what you can do.
+* Something wrong? Click the point in the Tree tab, or "Not done after all" on a step.
+* Next points on the game's own tree: pick "Build Guide <your character>" once in the build
+  list of the passive tree. The file is kept up to date.
+
+
+UPDATES
+
+When there is a newer version, a small arrow comes up at the top right. Click it, then
+"Update now": the program closes for a moment and starts again as the new one. Settings and
+progress stay. It looks once a day; Settings, Updates has a switch and "Check now". If the
+new one can't be put in place, it says why and the old one goes on.
+
+
+GOOD TO KNOW
+
+* It goes away while the game is behind another window, and comes back by itself.
+* The gold arrows next to the clock: open, lock, quit. Your DPS meter keeps F6.
+* If PoE2 runs as administrator, Windows hides its keys: start PoE2 the normal way.
+* Progress, a journal for each character and a diary (log.txt): %AppData%\PoE2BuildGuide.
+* It goes online only to look for a new version of itself, and sends nothing about you.
+  It never reads the game's memory and never presses a key.
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+SHA-256 of Build Guide.exe: @SHA@
