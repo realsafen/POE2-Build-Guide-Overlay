@@ -173,7 +173,7 @@ namespace BuildGuide
             sealed class Shape { public int[] X, Y; public float[] T; public int High, Low; }      // High, Low: a pixel that must be bright and one that must be dark
             readonly Dictionary<char, Sign> signs; readonly Dictionary<long, Shape> shapes = new Dictionary<long, Shape>();
             public Print(Dictionary<char, Sign> s) { signs = s; }
-            public double Step(char c, double em) { Sign s; return signs.TryGetValue(c, out s) ? s.Step * em : 0.25 * em; }
+            public double Step(char c, double em) { Sign s; return signs.TryGetValue(c, out s) ? s.Step * em : 0.285 * em; }      // only the space isn't among the signs
 
             /// <summary>The sign at em pixels, its pen on a full pixel or half a pixel behind it: bright inside, dark at the edge, the rest doesn't count.</summary>
             Shape Of(char c, int em, int half)
@@ -204,6 +204,13 @@ namespace BuildGuide
             {
                 double sum = 0; int n = 0; worst = 1; foreach (char c in word) { if (c == ' ' || c == '\'' || !signs.ContainsKey(c)) { x += Step(c, em); continue; } double at; float f = Near(p, c, em, x, y, out at); if (f < least) { worst = 0; return 0; } worst = Math.Min(worst, f); sum += f; n++; x = at + Step(c, em); }
                 return n == 0 ? 0 : (float)(sum / n);
+            }
+
+            /// <summary>How much better another letter fits somewhere in a word than the one that should stand there: next to nothing or less in the right word, much in one that only looks like it (Pounce where Rounds stands).</summary>
+            public float Doubt(Plane p, string word, int em, double x, int y)
+            {
+                float most = -1; foreach (char c in word) { if (c == ' ' || c == '\'' || !signs.ContainsKey(c)) { x += Step(c, em); continue; } double at, a; float own = Near(p, c, em, x, y, out at); foreach (char o in signs.Keys) if (o != c && char.IsLetter(o) && char.IsUpper(o) == char.IsUpper(c)) most = Math.Max(most, Near(p, o, em, x, y, out a) - own); x = at + Step(c, em); }
+                return most;
             }
 
             /// <summary>How long a word is.</summary>
@@ -245,12 +252,12 @@ namespace BuildGuide
                 }
                 return r;
             }
-            /// <summary>Is it a whole, certain number? Then its value, otherwise -1. With a slash the part behind it.</summary>
-            public static double Value(Number n, bool slash)
+            /// <summary>Is it a whole, certain number? Then its value, otherwise -1. With a slash the part behind it. bare: the character window writes 2831, not 2,831 as everywhere else.</summary>
+            public static double Value(Number n, bool slash, bool bare = false)
             {
-                if (n.Text.Length == 0 || n.Worst < 0.68f || n.Lead < 0.14f || n.Mean < 0.76f) return -1; string t = n.Text; if (slash) { int i = t.IndexOf('/'); if (i <= 0) return -1; if (!Whole(t.Substring(0, i))) return -1; t = t.Substring(i + 1); } double v; return Whole(t) && double.TryParse(t.Replace(",", ""), NumberStyles.None, CultureInfo.InvariantCulture, out v) ? v : -1;
+                if (n.Text.Length == 0 || n.Worst < 0.68f || n.Lead < 0.14f || n.Mean < 0.76f) return -1; string t = n.Text; if (slash) { int i = t.IndexOf('/'); if (i <= 0) return -1; if (!Whole(t.Substring(0, i))) return -1; t = t.Substring(i + 1); } double v; return Whole(t, bare) && double.TryParse(t.Replace(",", ""), NumberStyles.None, CultureInfo.InvariantCulture, out v) ? v : -1;
             }
-            static bool Whole(string t) { if (t.Length == 0 || t[0] == ',' || t[0] == '0' && t.Length > 1) return false; string d = t.Replace(",", ""); long v; return long.TryParse(d, NumberStyles.None, CultureInfo.InvariantCulture, out v) && v.ToString("N0", CultureInfo.InvariantCulture) == t; }
+            static bool Whole(string t, bool bare = false) { if (t.Length == 0 || t[0] == ',' || t[0] == '0' && t.Length > 1) return false; string d = t.Replace(",", ""); long v; return long.TryParse(d, NumberStyles.None, CultureInfo.InvariantCulture, out v) && (v.ToString("N0", CultureInfo.InvariantCulture) == t || bare && d == t); }
         }
 
         /// <summary>The gold at the bottom of the inventory. How large it is written depends on the number and on the game's setting for the size of text.</summary>
@@ -297,31 +304,51 @@ namespace BuildGuide
                 float best = 0; int[] row = null; for (int em = size > 0 ? size : (int)(18 * u); em <= (size > 0 ? size : Math.Ceiling(28 * u)); em++) for (int x = size > 0 ? pen - 1 : (int)(464 * u); x <= (size > 0 ? pen + 1 : 492 * u); x++) if (f.Fit(p, 'L', em, x, y) > 0.65f) { double q = x; float w = f.Word(p, "Level:", em, ref q, y, 0.4f); if (w > best) { best = w; row = new int[] { em, y, x, (int)Math.Round(q) }; } }
                 if (best < 0.7f) continue; for (int i = 0; i < 45; i++) { int em = row[0] + i / 15 - 1, x = pen > 0 ? pen + i / 3 % 5 - 2 : row[2] + i / 3 % 5 - 2; int z = y + i % 3; if (f.Fit(p, 'L', em, x, z) < 0.6f) continue; double q = x; float w = f.Word(p, "Level:", em, ref q, z, 0.4f); if (w > best) { best = w; row = new int[] { em, z, x, (int)Math.Round(q) }; } }
                 if (best < 0.76f) continue; if (best > 0.82f) { size = row[0]; pen = row[2]; } found++; y = row[1] + (int)(30 * u);
-                float mean, worst, lead; string name = Name(f, p, u, row[0], row[1], row[2], ref like, out mean, out worst, out lead); bool blue; int level = Level(f, p, v, u, row, out blue); bool sure = name.Length > 0 && mean >= 0.78f && worst >= 0.45f && lead >= 0.3f;
-                if (log != null) log.AppendLine("skill: " + (name.Length > 0 ? name : "?") + " mean " + mean.ToString("0.00", CultureInfo.InvariantCulture) + " worst " + worst.ToString("0.00", CultureInfo.InvariantCulture) + " lead " + lead.ToString("0.00", CultureInfo.InvariantCulture) + ", level " + level + (blue ? " raised by gear" : "") + ", line " + row[1] + " size " + row[0] + (sure ? " ok" : " ?"));
+                float mean, worst, lead, doubt; string name = Name(f, p, u, row[0], row[1], row[2], ref like, out mean, out worst, out lead, out doubt); bool blue; int level = Level(f, p, v, u, row, out blue); bool sure = name.Length > 0 && mean >= 0.78f && worst >= 0.45f && lead >= 0.3f && doubt <= 0.25f;      // doubt: right names have at most 0.17, words that only look like a name 0.37 and more
+                if (log != null) log.AppendLine("skill: " + (name.Length > 0 ? name : "?") + " mean " + mean.ToString("0.00", CultureInfo.InvariantCulture) + " worst " + worst.ToString("0.00", CultureInfo.InvariantCulture) + " lead " + lead.ToString("0.00", CultureInfo.InvariantCulture) + " doubt " + doubt.ToString("0.00", CultureInfo.InvariantCulture) + ", level " + level + (blue ? " raised by gear" : "") + ", line " + row[1] + " size " + row[0] + (sure ? " ok" : " ?"));
                 if (!sure || s.Gems.Exists(delegate(GemHave g) { return g.Name == name; })) continue; GemHave h = new GemHave(); h.Name = name; h.Level = blue ? 0 : level; h.From = Sources.Screen; h.At = DateTime.Now; s.Gems.Add(h);
             }
             if (log != null) log.AppendLine(found + " skills on the screen");
         }
 
-        /// <summary>The name at the start of a line. like: where the name before stood, from its line. lead: how much better it fits than every other name, all signs added up (Charged Slash and Charged Staff: 0.6).</summary>
-        static string Name(Print f, Plane p, double u, int em, int line, int label, ref int[] like, out float mean, out float worst, out float lead)
+        /// <summary>
+        /// The name at the start of a line. A long one is broken at a space: then its first line stands above the usual place and its second one 7/8 of the size below that, and both must fit.
+        /// like: where a name on one line stands, from the line of its level, as the names before have shown. lead: how much better it fits than every other name, all signs added up (Charged Slash and Charged Staff: 0.6).
+        /// </summary>
+        static string Name(Print f, Plane p, double u, int em, int line, int label, ref int[] like, out float mean, out float worst, out float lead, out float doubt)
         {
-            for (int again = 0; ; again++)
+            for (int again = like == null ? 2 : 0; ; again++)      // 0: like the names before, 1: the same with two lines, 2 and 3: wherever it could be
             {
                 // where the first letter stands best tells size and base line
-                List<KeyValuePair<float, int[]>> l = new List<KeyValuePair<float, int[]>>(); mean = worst = lead = 0; bool same = like != null && again == 0;
-                for (int e = same ? like[0] : em - 2; e <= (same ? like[0] : em + 2); e++) for (int y = line + (same ? like[1] - 1 : -(int)Math.Ceiling(8 * u)); y <= line + (same ? like[1] + 1 : 2); y++) for (int x = same ? like[2] - 1 : (int)(214 * u); x <= (same ? like[2] + 1 : 232 * u); x++) for (char c = 'A'; c <= 'Z'; c++) { float q = f.Fit(p, c, e, x, y); if (q > 0.65f) l.Add(new KeyValuePair<float, int[]>(q, new int[] { e, y, x, c })); }
-                l.Sort(delegate(KeyValuePair<float, int[]> a, KeyValuePair<float, int[]> b) { return b.Key.CompareTo(a.Key); }); string best = ""; double most = 0, second = 0; Dictionary<string, double> all = new Dictionary<string, double>(); int[] at = null;
+                List<KeyValuePair<float, int[]>> l = new List<KeyValuePair<float, int[]>>(); mean = worst = lead = doubt = 0; bool same = again < 2, two = again % 2 == 1;
+                for (int e = same ? like[0] : em - 2; e <= (same ? like[0] : em + 2); e++)
+                {
+                    int from = same ? like[1] - 1 : -(int)Math.Ceiling(8 * u), to = same ? like[1] + 1 : 2; if (two) { from = (int)Math.Round((same ? like[1] + 1 : -2.5 * u) - e * 0.4375) - (same ? 2 : 3); to = from + (same ? 4 : 6); }
+                    for (int y = line + from; y <= line + to; y++) for (int x = same ? like[2] - 1 : (int)(214 * u); x <= (same ? like[2] + 1 : 232 * u); x++) for (char c = 'A'; c <= 'Z'; c++) { float q = f.Fit(p, c, e, x, y); if (q > 0.65f) l.Add(new KeyValuePair<float, int[]>(q, new int[] { e, y, x, c })); }
+                }
+                l.Sort(delegate(KeyValuePair<float, int[]> a, KeyValuePair<float, int[]> b) { return b.Key.CompareTo(a.Key); }); string best = ""; double most = 0, second = 0, end = label - 0.2 * em; Dictionary<string, double> all = new Dictionary<string, double>(); int[] at = null;
                 for (int i = 0; i < l.Count && i < 24; i++) foreach (string name in Store.Skills)
                 {
-                    int[] q = l[i].Value; if (name[0] != q[3]) continue; double x = q[2]; float w; float m = f.Word(p, name, q[0], ref x, q[1], 0.35f, out w); if (m < 0.6f) continue; int n = 0; foreach (char c in name) if (c != ' ' && c != '\'') n++;
-                    double sum = (m - 0.5) * n; double was; if (!all.TryGetValue(name, out was) || sum > was) all[name] = sum; if (sum > most && !f.GoesOn(p, q[0], q[2], x, q[1], label - 0.2 * em)) { most = sum; best = name; mean = m; worst = w; at = q; }
+                    int[] q = l[i].Value; if (name[0] != q[3]) continue;
+                    for (int cut = two ? name.IndexOf(' ') : name.Length; cut > 0; cut = two ? name.IndexOf(' ', cut + 1) : 0)
+                    {
+                        // the game breaks a name only when it must, and as late as it can: 235 pixels still fit into one line, 250 never do
+                        if (two) { int next = name.IndexOf(' ', cut + 1); if (f.Long(next < 0 ? name : name.Substring(0, next), q[0]) < 234 * u || f.Long(name.Substring(0, cut), q[0]) > 250 * u) continue; }
+                        double x = q[2]; float w; float m = f.Word(p, name.Substring(0, cut), q[0], ref x, q[1], 0.35f, out w); if (m < 0.6f) continue; int n = Signs(name, 0, cut), x3 = 0, y3 = 0; double sum = (m - 0.5) * n; bool more = false;
+                        if (two)
+                        {
+                            float m2 = 0, w2 = 0; double x2 = 0; for (int k = -4; k < 5; k++) { int y = q[1] + (int)Math.Round(q[0] * 0.875) + k / 3; double z = q[2] + k % 3; float a, b = f.Word(p, name.Substring(cut + 1), q[0], ref z, y, 0.35f, out a); if (b > m2) { m2 = b; w2 = a; x2 = z; x3 = q[2] + k % 3; y3 = y; } }
+                            if (m2 < 0.6f) continue; sum += (m2 - 0.5) * Signs(name, cut, name.Length); m = Math.Min(m, m2); w = Math.Min(w, w2); more = f.GoesOn(p, q[0], q[2], x2, y3, end);
+                        }
+                        double was; if (!all.TryGetValue(name, out was) || sum > was) all[name] = sum; if (sum > most && !more && !f.GoesOn(p, q[0], q[2], x, q[1], end)) { most = sum; best = name; mean = m; worst = w; at = new int[] { q[0], q[1], q[2], cut, x3, y3 }; }
+                    }
                 }
-                if (best.Length == 0 || mean < 0.8f) { if (same) continue; } else like = new int[] { at[0], at[1] - line, at[2] };
-                foreach (KeyValuePair<string, double> k in all) if (k.Key != best && !best.StartsWith(k.Key, StringComparison.Ordinal)) second = Math.Max(second, k.Value); lead = (float)(most - second); return best;
+                if (again < 3 && (best.Length == 0 || mean < (same ? 0.8f : 0.78f))) continue; if (best.Length > 0 && mean >= 0.8f) like = new int[] { at[0], at[1] - line + (two ? (int)Math.Round(at[0] * 0.4375) - 1 : 0), at[2] };
+                foreach (KeyValuePair<string, double> k in all) if (k.Key != best && !best.StartsWith(k.Key, StringComparison.Ordinal)) second = Math.Max(second, k.Value); lead = (float)(most - second);
+                if (best.Length > 0) { doubt = f.Doubt(p, best.Substring(0, at[3]), at[0], at[2], at[1]); if (two) doubt = Math.Max(doubt, f.Doubt(p, best.Substring(at[3] + 1), at[0], at[4], at[5])); } return best;
             }
         }
+        static int Signs(string s, int from, int to) { int n = 0; for (int i = from; i < to; i++) if (s[i] != ' ' && s[i] != '\'') n++; return n; }
 
         /// <summary>The one to three digits behind "Level:", 0 when not sure. blue: raised by gear.</summary>
         static int Level(Print f, Plane p, View v, double u, int[] row, out bool blue)
@@ -351,7 +378,7 @@ namespace BuildGuide
             foreach (int[] a in Places(f, p, "Strength", (int)(18 * u), (int)Math.Ceiling(28 * u), (int)(510 * u), (int)(600 * u), (int)(150 * u), (int)(270 * u)))
                 for (int k = (int)(24 * u); k <= 44 * u; k++) { int[] b = Place(f, p, "Dexterity", a[0], a[1], a[2] + k, 1), c = b == null ? null : Place(f, p, "Intelligence", a[0], a[1], a[2] + 2 * k, i); if (c == null) continue; float all = a[3] + b[3] + c[3]; if (all > fit) { fit = all; at = new int[] { a[0], a[1], a[2], b[2], c[2] }; } }
             if (log != null) log.AppendLine("attributes " + (at == null ? "not found" : "size " + at[0] + " at " + at[1] + ", " + at[2])); string[] keys = { "str", "dex", "int" };
-            if (at != null) { Print.Number[] n = null; float most = 0; for (int e = at[0] - 1; e <= at[0] + 1; e++) { Print.Number[] m = new Print.Number[3]; float all = 0; for (int k = 0; k < 3; k++) { m[k] = From(f, p, e, at[1] + 167 * u, (int)Math.Ceiling(9 * u), at[2 + k], 880 * u); all += m[k].Mean; } if (all > most) { most = all; n = m; em = e; } } for (int k = 0; k < 3 && n != null; k++) Put(s, keys[k], Print.Value(n[k], false), n[k].ToString(), log); }
+            if (at != null) { Print.Number[] n = null; float most = 0; for (int e = at[0] - 1; e <= at[0] + 1; e++) { Print.Number[] m = new Print.Number[3]; float all = 0; for (int k = 0; k < 3; k++) { m[k] = From(f, p, e, at[1] + 167 * u, (int)Math.Ceiling(9 * u), at[2 + k], 880 * u); all += m[k].Mean; } if (all > most) { most = all; n = m; em = e; } } for (int k = 0; k < 3 && n != null; k++) Put(s, keys[k], Print.Value(n[k], false, true), n[k].ToString(), log); }
 
             // Life, Energy Shield, Mana, Spirit side by side, the numbers below, both in the middle of their fields
             int e0 = em > 0 ? em : (int)(18 * u), e1 = em > 0 ? em : (int)Math.Ceiling(28 * u);      // the numbers have told the size, everything here is written in the same one
@@ -362,7 +389,7 @@ namespace BuildGuide
                 if (all > fit) { fit = all; at = new int[] { a[0], (int)Math.Round(middle), a[2] }; }
             }
             if (log != null) log.AppendLine("life and so on " + (at == null ? "not found" : "size " + at[0] + " at " + at[1] + ", " + at[2])); string[] names = { "life", "shield", "mana", "spirit" };
-            if (at != null) for (int k = 0; k < 4; k++) { Print.Number n = Middle(f, p, at[0], at[1] + 200 * u * k, at[2] + (int)Math.Round(34 * u), u); Put(s, names[k], Print.Value(n, false), n.ToString(), log); }
+            if (at != null) for (int k = 0; k < 4; k++) { Print.Number n = Middle(f, p, at[0], at[1] + 200 * u * k, at[2] + (int)Math.Round(34 * u), u); Put(s, names[k], Print.Value(n, false, true), n.ToString(), log); }
 
             // Fire and Cold, Lightning and Chaos: two lines with two each
             fit = 0; at = null; foreach (int[] a in Places(f, p, "Fire", e0, e1, (int)(90 * u), (int)(220 * u), (int)(280 * u), (int)(1000 * u)))

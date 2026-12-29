@@ -41,7 +41,7 @@ The way of one level up: line in the log, `GameLog`, `Roster` (new level), `Guid
 ## How it makes sure that nothing is missed
 1. Every 5 minutes, and at each logout, the last part of the log is read a second time and compared with what is known about you. What is missing is put right and noted in the journal.
 2. When the game writes into another log file (second installation, reinstalled), the program changes over by itself.
-3. Of the 26 quests with a permanent reward, 12 show in the log at once by their points, 7 more by a sentence if the game writes speech into the chat, and one Import proves them all: the game sends each reward as a hidden point.
+3. Of the 26 quests with a permanent reward, 12 show in the log at once by their points, 7 more by a sentence if the game writes speech into the chat, and one Import proves all 14 whose reward isn't points: the game sends each of those rewards as a hidden point of the tree.
 4. What nothing has proved yet steps aside by itself once you are clearly past it, and stays in the list as "not checked". The next Import settles it.
 5. Settings, "What I see" shows each source with its age, and what to do when one is silent. Files: `characters\<name>-journal.txt`, `log.txt` (diary of the program), `new-lines.txt` (kinds of log lines it doesn't know yet, without chat and names).
 

@@ -77,6 +77,7 @@ namespace BuildGuide
         public static bool IsOurs(IntPtr h) { uint p; if (h == IntPtr.Zero) return false; GetWindowThreadProcessId(h, out p); return p == OwnId; }
         /// <summary>The desktop or the taskbar: nothing special is in front.</summary>
         public static bool IsDesktop(IntPtr h) { string c = ClassOf(h); return h == IntPtr.Zero || c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd"; }
+        public static Point Mouse() { POINT p; return GetCursorPos(out p) ? new Point(p.X, p.Y) : new Point(int.MinValue / 2, int.MinValue / 2); }
         public static bool MouseOnOurs() { POINT p; return GetCursorPos(out p) && IsOurs(WindowFromPoint(p)); }
 
         // ---- clipboard -------------------------------------------------------------------------------------------

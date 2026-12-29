@@ -1,0 +1,6 @@
+You have the source code, not the program.
+
+The program is here:
+https://github.com/realsafen/POE2-Build-Guide-Overlay/releases/latest/download/BuildGuide.zip
+
+Unpack it and open "Build Guide.exe".

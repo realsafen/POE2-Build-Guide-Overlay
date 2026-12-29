@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -69,15 +70,21 @@ namespace BuildGuide
         /// <summary>"bag", "skills" or "sheet": he pressed the game's key for that window. For the one picture that may be taken for this press. True: the press closes it, because it was seen open.</summary>
         public event Action<string, bool> Opened;
         /// <summary>This window was seen open: the next press of its key closes it.</summary>
-        public void IsOpen(string which) { lock (Windows) up |= 1 << Array.IndexOf(Windows, which); }
+        public void IsOpen(string which) { lock (Windows) { up |= 1 << Array.IndexOf(Windows, which); if (which == "skills") up &= ~4; if (which == "sheet") up &= ~2; } }      // skills and character share one place: the one just opened has taken it
         /// <summary>Esc closes them all, and so does another area.</summary>
         public void AllClosed() { lock (Windows) up = 0; }
+        /// <summary>He clicked: was it on the X of an open window? It stands at the same place in all windows of one side, measured on real pictures of a screen 1440 high.</summary>
+        void Cross()
+        {
+            Rectangle a = Native.AreaOf(front); Point p = Native.Mouse(); double u = a.Height / 1440.0, near = 26 * u; if (a.IsEmpty || Math.Abs(p.Y - a.Y - 91 * u) > near) return;
+            lock (Windows) { if (Math.Abs(p.X - a.X - 838 * u) < near) up &= ~6; if (Math.Abs(a.Right - p.X - 37 * u) < near) up &= ~1; }
+        }
         int up;                                                  // one bit for each of these windows that was seen open
         int chat;                                                // looks for which he is probably writing: Enter opens and sends, Esc closes. Those letters open nothing
         void Window(bool change)
         {
             int[] own = { set.KeyBag, set.KeySkills, set.KeySheet }; int hit = -1; for (int i = 0; i < 3; i++) if ((own[i] & 0xFF) != 0 && Press(own[i] & 0xFF) && ((Held() ^ own[i]) & (Settings.Ctrl | Settings.Alt)) == 0) hit = i;      // asked for each time: Windows remembers a tap until then, also one from the chat or from another program
-            bool enter = Press(0x0D), esc = Press(0x1B); if (change) return; if (enter) chat = chat > 0 ? 0 : 2000; if (esc) { chat = 0; AllClosed(); } if (chat > 0) { chat--; return; } if (hit < 0) return;
+            bool enter = Press(0x0D), esc = Press(0x1B); if (change) return; if (up != 0 && Press(1)) Cross(); if (enter) chat = chat > 0 ? 0 : 2000; if (esc) { chat = 0; AllClosed(); } if (chat > 0) { chat--; return; } if (hit < 0) return;
             bool closes; lock (Windows) { closes = (up & 1 << hit) != 0; up &= ~(1 << hit); } if (Opened != null) Opened(Windows[hit], closes);
         }
         public static readonly string[] Windows = { "bag", "skills", "sheet" };
