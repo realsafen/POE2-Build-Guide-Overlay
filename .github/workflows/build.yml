@@ -1,0 +1,40 @@
+# Builds the program after every change and makes a new version of it. The work is done in tools/release.py.
+name: Build and publish
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', '.gitignore']
+  workflow_dispatch:
+    inputs:
+      back_to:
+        description: 'To undo a bad update: the version to go back to, like 1.1.4. Leave it empty to build the files as they are now.'
+        type: string
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build, test and pack
+        run: python tools/release.py
+        env:
+          BACK_TO: ${{ inputs.back_to }}
+      - name: Publish
+        run: python tools/release.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Try the update from the version before
+        run: python tools/release.py check

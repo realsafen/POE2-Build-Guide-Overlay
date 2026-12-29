@@ -1,0 +1,7 @@
+# what the build makes
+/Build Guide.exe
+/out/
+__pycache__/
+*.part
+*.old.exe
+*.new.exe

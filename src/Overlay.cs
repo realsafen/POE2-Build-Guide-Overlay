@@ -1,0 +1,203 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+
+namespace BuildGuide
+{
+    /// <summary>
+    /// The overlay on top of the game. Small view: only the next step, large. Big view: Now, Tree, Gear, Gems, Settings.
+    /// The tabs are in DrawNow.cs, DrawTree.cs, DrawGear.cs and DrawSettings.cs.
+    /// </summary>
+    sealed partial class Overlay : Glass
+    {
+        const float SmallWide = 330, AskWide = 456, BigWide = 540, Pad = 15;
+        static readonly string[] Tabs = { "Now", "Tree", "Gear", "Gems", "Settings" };
+        readonly Stopwatch clock = Stopwatch.StartNew(); readonly Timer later = new Timer(); string said; Tone saidTone; double saidUntil; float sizeAt; Size boundsAt;
+
+        public Overlay(IHost host) : base(host, "Build Guide") { later.Tick += delegate { later.Stop(); Redraw(); }; settle.Interval = 700; settle.Tick += delegate { settle.Stop(); set.Size = wanted; wanted = 0; host.SettingsChanged(); Redraw(); }; }
+
+        /// <summary>On screen or not. Never takes the keyboard.</summary>
+        public void Appear(bool on) { Up = on; hover = ""; if (on) { Forget(); ApplyLock(); } Native.ShowQuietly(Handle, on); }
+        /// <summary>Set.Locked changed. Locked means that every click goes to the game.</summary>
+        public void ApplyLock()
+        {
+            hover = ""; if (set.Locked != locked) { locked = set.Locked; said = null; if (locked) { Say(Settings.KeyName(set.KeyLock) + " unlocks it again", Tone.Info, 6); return; } } Redraw();
+        }
+        /// <summary>One short line in the overlay: "Copied. Paste it on the trade site."</summary>
+        public void Say(string text, Tone tone, double seconds) { said = text; saidTone = tone; saidUntil = clock.Elapsed.TotalSeconds + seconds; Redraw(); }
+        /// <summary>Something changed. Cheap to call often: nothing is painted when the picture would be the same.</summary>
+        public void Redraw()
+        {
+            if (!Up) return; Draw(); if (set.Locked != through) { through = set.Locked; Native.SetClickThrough(Handle, through); }
+            double left = saidUntil - clock.Elapsed.TotalSeconds; later.Stop(); if (said != null && left <= 0) said = null; later.Interval = said != null ? (int)(left * 1000) + 20 : live ? 1000 : 20000; later.Start();      // the slow look keeps "5 minutes ago" right
+        }
+        public void KeepOnTop() { Native.KeepOnTop(Handle); }
+
+        // ---- place and size -------------------------------------------------------------------------------------
+        protected override float Broad { get { return set.Big ? BigWide : asking ? AskWide : SmallWide; } }
+        protected override Rectangle Home { get { return set.X == int.MinValue ? Screen.PrimaryScreen.Bounds : Screen.FromPoint(new Point(set.X + 20, set.Y + 10)).Bounds; } }
+        /// <summary>The height that every page of the big view fits into, in pixels. Its place leaves room for all of it, so the upper edge and the tabs stay where they are when he changes the page.</summary>
+        float Tallest(Rectangle s) { return Math.Min(Most * u, s.Height * 0.94f); }
+        int Room(Rectangle s, int h) { return set.Big ? Math.Max(h, (int)Math.Ceiling(Tallest(s))) : h; }
+        protected override Point Spot(int w, int h)
+        {
+            Rectangle s = Home; int tall = Room(s, h); if (set.X != int.MinValue) return Inside(s, set.X, set.Y, w, tall);
+            // The first place, until he drags it. Small: just below the usual place of the DPS meter. Big: right of that column, left of the character, above the life globe and the flasks
+            int x = s.X + (int)(s.Width * 0.015), y = s.Y + (int)(s.Height * 0.47); if (set.Big) { x = Math.Max(x, Math.Min(x + (int)(s.Height * 0.26), s.X + s.Width / 2 - (int)(s.Height * 0.065) - w)); y = Math.Min(y, s.Y + (int)(s.Height * 0.88) - tall); } return Inside(s, x, y, w, tall);
+        }
+        protected override void Dropped() { Point c = new Point(Left + Width / 2, Top + Height / 2); Rectangle s = Screen.FromPoint(c).Bounds; Point p = Inside(s, Left, Top, Width, Room(s, Height)); set.X = p.X; set.Y = p.Y; host.SettingsChanged(); Redraw(); }
+        protected override void Look() { Redraw(); }
+        void Stretch(Point way, bool end)
+        {
+            if (boundsAt.IsEmpty) { boundsAt = Size; sizeAt = set.Size; if (set.X == int.MinValue) { set.X = Left; set.Y = Top; } } double w = boundsAt.Width, h = boundsAt.Height;
+            set.Size = (float)Math.Round(Settings.Between((float)(sizeAt * ((w + way.X) * w + (h + way.Y) * h) / (w * w + h * h)), 0.7f, 2f), 2); if (end) { boundsAt = Size.Empty; host.SettingsChanged(); } Redraw();
+        }
+        void Grow(bool big) { set.Big = big; hover = ""; host.SettingsChanged(); Redraw(); }
+        void Open(string tab) { set.Tab = tab; set.Big = true; hover = ""; slot = ""; follow = fitted = true; picked = null; host.SettingsChanged(); Redraw(); }
+
+        // ---- what is known right now ----------------------------------------------------------------------------
+        const string Reading = "Reading the log"; string wrong = "";      // wrong: what is the matter with the log, or ""
+        bool asking, talkFirst, stranger, through, locked, live; Guide guide;      // live: something on the screen changes with the clock
+        Character me; List<Step> now = new List<Step>(), next = new List<Step>(), near = new List<Step>(), unsure = new List<Step>(); List<Warning> warnings = new List<Warning>(); int spend; Step last; readonly List<KeyValuePair<DateTime, Step>> done = new List<KeyValuePair<DateTime, Step>>();
+        protected override void Gather()
+        {
+            guide = host.Guide; me = host.Me; now.Clear(); next.Clear(); near.Clear(); unsure.Clear(); live = false; warnings = new List<Warning>(); spend = -1; last = null;
+            if (guide != null && me != null) { now = guide.Now(3); next = guide.Next(3); warnings = guide.Warnings(); spend = guide.PointsToSpend; if (set.Big) { Near(); Past(); unsure = guide.Unchecked(); } }
+            stranger = me != null && !me.Mine && me.Name.Length > 0;      // only a name in the log so far, perhaps another player
+            talkFirst = set.Talk.Length == 0 && host.LogState != Reading && !Talks();
+            asking = talkFirst || stranger || guide == null || set.Build.Length == 0 || guide.Late != null || !guide.Fits; wrong = host.LogState == Reading ? "" : host.LogState;
+        }
+        /// <summary>Quests with a permanent bonus that are still open around here: this area first, then the ones next door, then the rest of the act.</summary>
+        void Near()
+        {
+            Game.Area here = me == null ? null : Game.AreaOf(me.Area); int act = here == null ? 0 : here.Act; List<KeyValuePair<int, Step>> l = new List<KeyValuePair<int, Step>>();
+            foreach (Step s in guide.Steps)
+            {
+                if (s.Kind != Kind.Quest && s.Kind != Kind.Trial || s.Area.Length == 0 || now.Contains(s) || next.Contains(s)) continue; State st = guide.StateOf(s); if (st != State.Now && st != State.Later || me != null && s.Level > me.Level + (s.Kind == Kind.Trial ? 0 : 5)) continue; int far = 9;
+                foreach (string a in s.Area.Split(' ')) { if (me != null && a == me.Area) far = 0; else if (here != null && Array.IndexOf(here.Links, a) >= 0) far = Math.Min(far, 1); else { Game.Area b = Game.AreaOf(a); if (b != null && b.Act == act && act > 0) far = Math.Min(far, 2); } }
+                if (far < 9) l.Add(new KeyValuePair<int, Step>(far * 1000 + Math.Abs((s.AreaLevel > 0 ? s.AreaLevel : s.Level) - me.Level), s));
+            }
+            l.Sort(delegate(KeyValuePair<int, Step> a, KeyValuePair<int, Step> b) { return a.Key != b.Key ? a.Key.CompareTo(b.Key) : a.Value.Order.CompareTo(b.Value.Order); }); foreach (KeyValuePair<int, Step> p in l) if (near.Count < 3) near.Add(p.Value);
+        }
+        /// <summary>What is ticked, with the time, the newest first.</summary>
+        void Past()
+        {
+            done.Clear(); foreach (Step s in guide.Steps) { State st = guide.StateOf(s); if (st != State.Done && st != State.Skipped) continue; Mark m = guide.MarkOf(s); done.Add(new KeyValuePair<DateTime, Step>(m == null ? DateTime.MinValue : m.At, s)); }
+            done.Sort(delegate(KeyValuePair<DateTime, Step> a, KeyValuePair<DateTime, Step> b) { return a.Key != b.Key ? b.Key.CompareTo(a.Key) : b.Value.Order.CompareTo(a.Value.Order); }); last = done.Count > 0 ? done[0].Value : null;
+        }
+
+        // ---- the whole picture ----------------------------------------------------------------------------------
+        protected override float Compose()
+        {
+            view = RectangleF.Empty; float y = Header(), h;
+            if (!set.Big || set.Locked && asking) h = asking ? Ask(y + 2 * u) : Small(y);
+            else
+            {
+                if (!set.Locked) y = TabRow(y);
+                if (set.Tab == "Settings" && !set.Locked) h = Setup(y); else if (asking) h = Ask(y + 8 * u); else if (set.Tab == "Tree") h = TreeTab(y); else if (set.Tab == "Gear") h = GearTab(y); else if (set.Tab == "Gems") h = GemTab(y); else h = NowTab(y);
+            }
+            h += 10 * u; if (!set.Locked) Grip(h); return h;
+        }
+
+        /// <summary>One line: where he is, or what a button does, or what has just happened. And the three small buttons.</summary>
+        float Header()
+        {
+            string t = Where(); Color c = Ink2; float right = (Broad - 8) * u, x = Pad * u; bool news = said != null && clock.Elapsed.TotalSeconds < saidUntil;
+            if (!set.Locked)
+            {
+                right = Sign(right, "hide", delegate { host.Hide(); }); right = Sign(right, "lock", delegate { set.Locked = !set.Locked; host.SettingsChanged(); ApplyLock(); });
+                right = Sign(right, "big", delegate { Grow(!set.Big); }); if (host.Updater != null && host.Updater.New.Length > 0) right = Sign(right, "update", delegate { Open("Settings"); });
+                if (hover == "hide") t = "Hide. " + Settings.KeyName(set.KeyOpen) + " brings it back"; if (hover == "lock") t = "Lock: clicks go to the game"; if (hover == "big") t = set.Big ? "Small view" : "Big view"; if (hover == "update") t = "Version " + host.Updater.New + " is ready"; if (hover == "hide" || hover == "lock" || hover == "big" || hover == "update") { c = Ink; news = false; } if (hover.StartsWith("have ", StringComparison.Ordinal)) { t = "Click if you have this one"; c = Ink; news = false; }
+            }
+            else right = (Broad - Pad) * u;
+            if (news) { t = said; c = Ink; if (saidTone == Tone.Good) { Tick(Green, x, 9.5f * u, 12 * u); x += 17 * u; } else if (saidTone != Tone.Info) { Dot(saidTone == Tone.Step ? Gold : Orange, x, 13 * u, 7 * u); x += 13 * u; } }
+            bool guess = me != null && !stranger && !host.MeSure && me.Name.Length > 0 && wrong.Length == 0 && !news && !set.Locked && t == Where(); Character other = guess ? Other() : null; if (guess && hover == "who") { t = other != null ? "Click if you play " + other.Name : "Click if that’s not you"; c = Ink; }
+            float y = 6.5f * u; string[] lines = Break(t, 13.5f, true, right - x - 4 * u, news ? 3 : 1); foreach (string line in lines) { Put(line, 13.5f, true, c, x, y); y += Tall(13.5f); }
+            if (guess) { float w = Measure(lines[0], 13.5f, true); Fill(Ink3, x, y, w, Math.Max(1, u), 0); Add("who", new RectangleF(x, 2 * u, Math.Max(w, 150 * u), 26 * u), delegate { if (other != null) host.UseCharacter(other.Name); else Open("Settings"); Redraw(); }); } return y + 7 * u;
+        }
+        /// <summary>The other one, if he has exactly two characters: then one click is enough to change.</summary>
+        Character Other() { Character r = null; int n = 0; foreach (Character c in host.Characters) if (c != me && c.Mine && c.Name.Length > 0) { r = c; n++; } return n == 1 ? r : null; }
+        string Where()
+        {
+            if (me == null || stranger || wrong.Length > 0) return "Build Guide"; if (me.Name.Length == 0) return guide == null ? "Build Guide" : "Looking at " + guide.Build.Name; if (!host.MeSure && me.Name.Length > 0) return "Playing: " + me.Name + ", level " + me.Level; string a = Named(me.Area); return "Level " + me.Level + (a.Length > 0 ? ", " + a : "");
+        }
+        float Sign(float right, string name, Action act)
+        {
+            float w = 23 * u, x = right - w, cx = x + w / 2, cy = 16 * u, r = 4 * u; Add(name, new RectangleF(x, 3 * u, w, 26 * u), act); Mix(name == hover ? 1 : 2); Mix(set.Big ? 1 : 2); if (!paint) return x;
+            using (Pen p = new Pen(hover == name || name == "update" ? Ink : Ink3, 1.6f * u))
+            {
+                p.StartCap = p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
+                if (name == "hide") { g.DrawLine(p, cx - r, cy - r, cx + r, cy + r); g.DrawLine(p, cx - r, cy + r, cx + r, cy - r); }
+                if (name == "big") { float k = set.Big ? -1 : 1; g.DrawLines(p, new PointF[] { new PointF(cx - 4.8f * u, cy - 2.2f * u * k), new PointF(cx, cy + 2.6f * u * k), new PointF(cx + 4.8f * u, cy - 2.2f * u * k) }); }
+                if (name == "update") { g.DrawLine(p, cx, cy - 5 * u, cx, cy + 1.8f * u); g.DrawLines(p, new PointF[] { new PointF(cx - 3.4f * u, cy - 1.4f * u), new PointF(cx, cy + 2.2f * u), new PointF(cx + 3.4f * u, cy - 1.4f * u) }); g.DrawLine(p, cx - 4.4f * u, cy + 5.4f * u, cx + 4.4f * u, cy + 5.4f * u); }
+                if (name == "lock") { g.DrawRectangle(p, cx - 4.2f * u, cy - 0.8f * u, 8.4f * u, 5.8f * u); g.DrawArc(p, cx - 2.9f * u, cy - 5.6f * u, 5.8f * u, 7.6f * u, 180, 180); }
+            }
+            return x;
+        }
+        void Grip(float h)
+        {
+            float w = Broad * u, s = 16 * u; Zone z = Add("grip", new RectangleF(w - s, h - s, s, s), null); z.Drag = Stretch; Mix(hover == "grip" ? 1 : 2); if (!paint) return;
+            using (Pen p = new Pen(hover == "grip" ? Ink : Ink3, 1.3f * u)) { p.StartCap = p.EndCap = LineCap.Round; g.DrawLine(p, w - 4 * u, h - 10 * u, w - 10 * u, h - 4 * u); g.DrawLine(p, w - 4 * u, h - 5.5f * u, w - 5.5f * u, h - 4 * u); }
+        }
+        float TabRow(float y)
+        {
+            float x = Pad * u; foreach (string t in Tabs)
+            {
+                string tab = t; bool on = set.Tab == t; float w = Measure(t, 15, true); Put(t, 15, true, on || hover == "tab " + t ? Ink : Ink3, x, y); if (on) Fill(Ink, x, y + 24 * u, w, 2 * u, 1 * u);
+                Add("tab " + t, new RectangleF(x - 9 * u, y - 4 * u, w + 18 * u, 32 * u), delegate { Open(tab); }); x += w + 24 * u;
+            }
+            Rule(Pad * u, y + 26 * u, (Broad - 2 * Pad) * u); return y + 34 * u;
+        }
+
+        // ---- the small view -------------------------------------------------------------------------------------
+        float Small(float y)
+        {
+            float x = Pad * u, w = (Broad - 2 * Pad) * u; if (wrong.Length > 0) y = NoLog(x, y, w) + 7 * u; Step s = guide.Current; bool can = s != null; if (!can && next.Count > 0) s = next[0];
+            if (s == null) { y = Words("Nothing to do", 21, true, Ink2, x, y, w, 1); y = Words("You have done everything in this build.", 14.5f, false, Ink2, x, y, w, 2); }
+            else { y = Label(s, can, x, y, w); y = Words(s.Do, 21, true, can ? Ink : Ink2, x, y, w, 3); y = Words(s.Why, 14.5f, false, Ink2, x, y + 1 * u, w, 2); }
+            if (warnings.Count > 0 && wrong.Length == 0) y = Careful(warnings[0], x, y + 7 * u, w, false);
+            if (hover != "" && !set.Locked && s != null)
+            {
+                y += 9 * u; float b = Button("done", can ? "Done" : "Done already", x, y, delegate { guide.Tick(s, Sources.You); Redraw(); }); b = Button("skip", "Skip", b, y, delegate { guide.Skip(s); Redraw(); }); if (guide.CanUndo) Button("undo", "Undo", b, y, delegate { guide.Undo(); Redraw(); }); y += ButtonTall * u;
+            }
+            return y;
+        }
+        /// <summary>"Do now" in gold, "Level 34" in grey, and where it happens.</summary>
+        float Label(Step s, bool can, float x, float y, float w)
+        {
+            bool fight = can && s == guide.Fighting; string t = fight ? "You are fighting now" : can ? "Do now" : "Nothing to do. " + (s.Level > me.Level ? "Next at level " + s.Level : Waits(s) ? "With your next point:" : "Next:"); Put(t, 14, true, can ? Gold : Ink3, x, y); float right = x + w; if (spend > 0) right = PutRight(spend == 1 ? "1 point to spend" : spend + " points to spend", 13.5f, false, Ink2, right, y + 0.4f * u) - 10 * u;
+            string at = At(s); if (can && !fight && at.Length > 0) { float from = x + Measure(t, 14, true) + 7 * u; Put(Fit(at, 13.5f, false, right - from), 13.5f, false, Ink2, from, y + 0.4f * u); } return y + Tall(14) + 1 * u;
+        }
+        /// <summary>When a later step comes: "Level 34", or what it waits for.</summary>
+        string When(Step s) { return s.Level > me.Level ? "Level " + s.Level : Waits(s) ? "Next point" : s.Take != null && s.Take.Trial > 0 ? "After the trial" : "Later"; }
+        /// <summary>It only waits for a point to spend. Points of the big change wait for more than that.</summary>
+        bool Waits(Step s) { return s.Take != null && !s.Take.Out && s.Take.Trial == 0 && (guide.Build.Respec == null || s.Level < guide.Build.Respec.Level); }
+        string At(Step s) { if (s.Area.Length == 0) return ""; foreach (string a in s.Area.Split(' ')) if (me != null && a == me.Area) return "here"; string b = Named(s.Area.Split(' ')[0]); return b.Length > 0 ? "in " + b : ""; }
+        /// <summary>The name of a place, or nothing: some have one only for the makers of the game ("[DNT] ..."), new ones are not known yet.</summary>
+        static string Named(string area) { Game.Area a = Game.AreaOf(area); return a != null ? a.Name.StartsWith("[", StringComparison.Ordinal) ? "" : a.Name : Game.Safe(area) ? "your hideout" : ""; }
+        /// <summary>A warning: orange dot and a word, then what is wrong.</summary>
+        float Careful(Warning a, float x, float y, float w, bool why)
+        {
+            string word = a.Level > 1 ? "Careful" : "Note"; Dot(Orange, x, y + 5.5f * u, 8 * u); x += 13 * u; w -= 13 * u; Put(word, 14, true, Orange, x, y); y = Behind(a.Text, 14, Ink, x, y, w, Measure(word, 14, true) + 7 * u, 3);
+            if (why) { y = Words(a.Why, 13, false, Ink2, x, y, w, 2); if (a.From.Length > 0) y = Words(Source(a.From, a.At), 12.5f, false, Ink3, x, y, w, 1); } return y;
+        }
+        /// <summary>Text that begins behind a word and goes on below it.</summary>
+        float Behind(string s, float size, Color c, float x, float y, float w, float used, int max)
+        {
+            List<string> p = Pieces(s); int n = 0; string first = ""; while (n < p.Count) { string t = n == 0 ? p[0] : first + " " + p[n]; if (Measure(t, size, false) > w - used) break; first = t; n++; }
+            if (n == p.Count - 1 && n > 2) n--; first = string.Join(" ", p.ToArray(), 0, n); string rest = string.Join(" ", p.ToArray(), n, p.Count - n);
+            Put(first, size, false, c, x + used, y); y += Tall(size); return rest.Length == 0 ? y : Words(rest, size, false, c, x, y, w, max - 1);
+        }
+
+        // ---- words ----------------------------------------------------------------------------------------------
+        string Source(string from, DateTime at) { return (from == Sources.You ? "Typed in by you" : from == Sources.Log ? "From the game’s log" : from == Sources.Screen ? "Seen on the screen" : "From " + from) + ", " + Ago(at); }
+        string Ago(DateTime at)
+        {
+            TimeSpan t = host.Now - at; if (at == DateTime.MinValue) return "age unknown"; if (t.TotalMinutes < 1) return "just now"; if (t.TotalMinutes < 60) return Many((int)t.TotalMinutes, "minute"); if (t.TotalHours < 24) return Many((int)t.TotalHours, "hour"); return t.TotalDays < 2 ? "yesterday" : Many((int)t.TotalDays, "day");
+        }
+        static string Many(int n, string what) { return n + " " + what + (n == 1 ? "" : "s") + " ago"; }
+    }
+}

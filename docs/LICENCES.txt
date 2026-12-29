@@ -1,0 +1,21 @@
+This program holds data made from two free projects. Their licences:
+
+1. Path of Building for PoE2 (passive tree, names of gems and items)
+   https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2
+   MIT licence, Copyright (c) 2016 David Gowor
+
+2. repoe-fork, export of the game's own tables (areas, items, gems, runes)
+   https://github.com/repoe-fork/poe2
+   MIT licence
+
+The MIT licence:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The names, game data and the small pictures of items (they are only used to recognise what you wear) belong to Grinding Gear Games.
+The shapes of the game's digits and letters, used to read numbers from a picture, were drawn from the font Fontin by Jos Buivenga (exljbris), which is free to use. The font itself isn't in here.
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
