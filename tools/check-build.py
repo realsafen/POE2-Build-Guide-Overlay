@@ -16,6 +16,7 @@ LEVELS = [0, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 8
 WITH_ITEM = {'Archmage', 'Shadow Illusion', 'Siren’s Scales'}      # skills an item brings along: only the item's own needs count
 FIXED = {"Coward's Legacy": (-20, 20, 0), 'Gloomform': (0, 10, 0), 'Nightscale': (0, 0, 10), 'Greentusk': (0, 10, 0)}      # worst rolls of attributes that every copy has
 SPIRIT = {'Herald of Ice': 30, 'Mana Remnants': 30, 'Withering Presence': 30, 'Ghost Dance': 30, 'Wind Dancer': 30, 'Berserk': 30, 'Eternal Rage': 100, 'Direstrike I': 20, 'Direstrike II': 40, 'Elemental Conflux': 60, 'Charge Regulation': 30}      # from the guide
+EFFICIENT = {'Ghost Dance'}      # 20% quality: 20% more Reservation Efficiency
 def extra(n): return NODE[n][7] if len(NODE[n]) > 7 else {}
 def reach(have, root):
     seen = {root}; todo = [root]
@@ -119,6 +120,9 @@ def check(path):
         if not i or i[1] != g['gem'] or i[2] == 'support': bad(n + ': skill')
         for s in g.get('supports', []):
             if GEM.get(plain(s), [0, 0, ''])[2] != 'support': bad(n + ': support ' + s)
+        low = i[5] if i and g['name'] not in WITH_ITEM else 0; m = re.search(r'[Gg]em level (\d+)', g.get('note', ''))      # no gem is lower than the uncut gem that makes it
+        if low and m and int(m.group(1)) < low: bad(n + ': the note says gem level %s, but the lowest uncut gem for it has %d' % (m.group(1), low))
+        if low and g['level'] < LEVELS[low - 1]: bad(n + ': comes at level %d, but its lowest gem level %d needs level %d' % (g['level'], low, LEVELS[low - 1]))
         if len(set(g.get('supports', []))) != len(g.get('supports', [])) or len(g.get('supports', [])) > 5: bad(n + ': supports')
         for h in b['gems']:
             if h is not g and h['name'] == g['name'] and h['level'] <= g['level'] < (h.get('until') or 101) and h['level'] != g['level']: bad(n + ': the same skill twice at level %d' % g['level'])
@@ -152,7 +156,7 @@ def check(path):
     for h in b['respec']['how'] + [b['respec']['do'], b['respec']['why']]: text('respec', h, 72)
     for h in b['notes']: text('note', h, 90)
     # ---- Strength, Dexterity, Intelligence at every level, with the worst rolls of the items in the list
-    start = [cls['str'], cls['dex'], cls['int']]; gaps = {}; top = max(p['level'] for p in b['points']); sheet = {}
+    start = [cls['str'], cls['dex'], cls['int']]; gaps = {}; never = {}; top = max(p['level'] for p in b['points']); sheet = {}
     for level in range(1, top + 1):
         worn = {}
         for w in sorted(b['gear'], key=slotRank):
@@ -166,7 +170,7 @@ def check(path):
         spirit = sum(v for l, v in spiritAt if l <= level); amulet = worn.get('Amulet', {})
         for w in worn.values():
             for t in w.get('stats', []): spirit += t['min'] * (1.25 if 'Mystic Attunement' in names and w is amulet else 1) if t['text'] == '+# to Spirit' else t['min'] * w.get('sockets', 0) if t['text'] == '+# to Spirit per Socket filled' else 0
-        spirit = int(spirit * (0.75 if 'Reduced Spirit' in names else 1)); use = sum(SPIRIT.get(x, 0) for g in b['gems'] if g['level'] <= level <= (g.get('until') or 100) for x in [g['name']] + g.get('supports', [])); cheaper = sum(int(m.group(1)) for n in before[level] if before[level][n][0] == 0 for t in NODE[n][6] for m in [re.match(r'(\d+)% increased Reservation Efficiency of (?:non-Minion )?Skills$', t)] if m); use = math.ceil(use / (1 + cheaper / 100))
+        spirit = int(spirit * (0.75 if 'Reduced Spirit' in names else 1)); use = sum(sum(SPIRIT.get(x, 0) for x in [g['name']] + g.get('supports', [])) / (1.2 if g['name'] in EFFICIENT and 'Quality 20%' in g.get('note', '') else 1) for g in b['gems'] if g['level'] <= level <= (g.get('until') or 100)); cheaper = sum(int(m.group(1)) for n in before[level] if before[level][n][0] == 0 for t in NODE[n][6] for m in [re.match(r'(\d+)% increased Reservation Efficiency of (?:non-Minion )?Skills$', t)] if m); use = math.ceil(use / (1 + cheaper / 100))
         if use > spirit: gaps.setdefault(('Spirit', 'the auras', 0), []).append((level, spirit, use))
         nodes = before[level]; ring = 1.25 if any(NODE[n][5] == 'Mystic Attunement' and trialLevel[4] <= level for n in asc) else 1; more = 1.03 if ring > 1 else 1
         for side in (1, 2):
@@ -197,13 +201,16 @@ def check(path):
                 if g.get('set', 0) not in (0, side) or g['name'] in WITH_ITEM: continue
                 m = re.search(r'[Gg]em level (\d+)(?: is enough until level (\d+), then up to level (\d+))?', g.get('note', '')); most = max(i + 1 for i, l in enumerate(LEVELS) if l <= level); gl = most
                 if m: gl = min(most, int(m.group(3)) if m.group(3) and level >= int(m.group(2)) else int(m.group(1)))
+                low = GEM[plain(g['name'])][5]; gl = max(gl, low)
                 for i, w in enumerate(GEM[plain(g['name'])][4]):
                     r = needOf(LEVELS[gl - 1], w)
                     if r: ask[i].append((r, '%s level %d' % (g['name'], gl)))
+                    if r > got[i] and gl == low and low > 1: never.setdefault((g['id'], ATTR[i], r), []).append((level, got[i]))      # not even the lowest one works
             for i in range(3):
                 if sup[i]: ask[i].append((sup[i], 'supports'))
                 for r, who in ask[i]:
                     if r > got[i]: gaps.setdefault((ATTR[i], who, side), []).append((level, got[i], r))
+    for (gem, attr, need), l in never.items(): bad('gem %s: even its lowest level needs %d %s, from level %d to %d there are only %d' % (gem, need, attr, min(x for x, _ in l), max(x for x, _ in l), min(x for _, x in l)))
     return b, wrong, hints, gaps, sheet, len(stay)
 
 def same(s): return re.sub(r'\s+', ' ', re.sub(r'\(?[+-]?\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?\)?', '#', s.replace('+#', '#').replace('-#', '#'))).lower().rstrip('s')

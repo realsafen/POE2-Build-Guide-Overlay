@@ -21,9 +21,10 @@ namespace BuildGuide
             part("icon", delegate { using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("icon.ico")) if (s == null) throw new FormatException("missing"); });
             part("passive tree", delegate { l.Add("points of the passive tree: " + Game.Nodes.Count); if (Game.Nodes.Count < 1000) throw new FormatException("too few points"); });
             part("areas", delegate { if (Game.AreaOf("G1_town") == null) throw new FormatException("The Riverbank's town is missing"); }); part("gems", delegate { if (Game.Gem("Herald of Ice") == null) throw new FormatException("Herald of Ice is missing"); }); part("items", delegate { if (Game.Base("Ruby Ring") == null) throw new FormatException("Ruby Ring is missing"); });
+            part("quest items", delegate { if (Quests.Item("Gallows/Act1/CroneDrop") == null) throw new FormatException("the Head of the Winter Wolf is missing"); if (Quests.In("G1_2").Count == 0) throw new FormatException("nothing to do in Clearfell"); }); part("pictures of the game", delegate { int n = Look.Load(); l.Add("pictures to compare with: " + n); if (n < 1000) throw new FormatException("too few pictures"); });
             string[] names = Assembly.GetExecutingAssembly().GetManifestResourceNames(); int builds = 0;
             foreach (string n in names) if (n.StartsWith("build-", StringComparison.Ordinal) && n.EndsWith(".gz", StringComparison.Ordinal)) { string name = n.Substring(0, n.Length - 3); builds++; part(name.Substring(6) + ".json", delegate { OneBuild(name, l); }); }
-            if (builds == 0) { bad++; l.Add("WRONG no build inside"); }
+            if (builds == 0) { bad++; l.Add("WRONG no build inside"); } foreach (string n in names) if (n.EndsWith(".gz", StringComparison.Ordinal)) { string name = n; part(name, delegate { using (MemoryStream m = Game.Raw(name.Substring(0, name.Length - 3))) if (m.Length < 100) throw new FormatException("nearly empty"); }); }      // all that is packed can be unpacked to its end
             l.Add(bad == 0 ? Fine + Made.Version : bad + " wrong in " + Made.Version); try { if (file.Length > 0) File.WriteAllLines(file, l.ToArray()); } catch (IOException) { return 2; } catch (UnauthorizedAccessException) { return 2; } return bad == 0 ? 0 : 1;
         }
         static void OneBuild(string name, List<string> l)
@@ -35,5 +36,11 @@ namespace BuildGuide
             List<Step> all = Plan.Steps(b); foreach (int level in new int[] { 1, 30, 65, 90 }) { Character c = new Character(); c.Name = "Test"; c.Class = b.Class; c.Mine = true; c.Level = level; Guide g = new Guide(b, c, delegate { return DateTime.Now; }); g.Refresh(); if (level == 1 && g.Current == null) throw new FormatException("nothing to do at level 1"); g.Now(5); g.Next(5); }
             l.Add(file + ": " + b.Name + ", " + b.Points.Count + " points, " + b.Gear.Count + " items, " + b.Gems.Count + " gems, " + all.Count + " steps");
         }
+    }
+
+    static partial class Look
+    {
+        /// <summary>Unpacks everything the pictures of the game are compared with, and says how many pictures that are.</summary>
+        public static int Load() { int n = Store.Skills.Length + Art.Gems.Names.Length + Art.Skills.Names.Length; foreach (Things.Kind k in Things.Kinds) n += k.Names.Length; if (Store.Caps == null || Plate.Letters == null) throw new InvalidDataException("a font is missing"); return n; }
     }
 }

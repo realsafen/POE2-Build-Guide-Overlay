@@ -114,26 +114,34 @@ namespace BuildGuide
         public Out Write() { return new Out().Put("id", Id).Put("do", Do).Put("why", Why).Put("price", Price).Put("step", Step).Put("from", From); }
     }
 
+    /// <summary>A loot filter that fits the build. From: level from which on. Link: the page where he follows it. By: who made it. Note: one short sentence.</summary>
+    sealed class FilterTip
+    {
+        public string Name = "", By = "", Link = "", Note = ""; public int From = 1;
+        public static FilterTip Read(object o) { FilterTip f = new FilterTip(); f.Name = Json.Str(o, "name"); f.By = Json.Str(o, "by"); f.Link = Json.Str(o, "link"); f.Note = Json.Str(o, "note"); f.From = Math.Max(1, Json.Int(o, "from")); return f; }
+        public Out Write() { return new Out().Put("name", Name).Put("by", By).Put("link", Link).Put("note", Note).Put("from", From); }
+    }
+
     /// <summary>A whole build. The two from the guide are inside the program, others are made from a Path of Building code or a .build file.</summary>
     sealed class Build
     {
         public const int Format = 1;
         public string Id = "", Name = "", Line = "", Class = "", Ascendancy = "", Patch = "", Prices = "", Source = "", SourceUrl = "";      // Class "Huntress", Ascendancy the game's id "Huntress3"
         public bool BuiltIn, Guessed;                  // Guessed: the levels were worked out by the program, not written by a person
-        public List<Play> Plays = new List<Play>(); public List<Take> Points = new List<Take>(); public List<Wear> Gear = new List<Wear>(); public List<GemPlan> Gems = new List<GemPlan>(); public List<Step> Steps = new List<Step>(); public List<Target> Targets = new List<Target>(); public Respec Respec; public List<string> Notes = new List<string>();
+        public List<Play> Plays = new List<Play>(); public List<Take> Points = new List<Take>(); public List<Wear> Gear = new List<Wear>(); public List<GemPlan> Gems = new List<GemPlan>(); public List<Step> Steps = new List<Step>(); public List<Target> Targets = new List<Target>(); public Respec Respec; public List<string> Notes = new List<string>(); public List<FilterTip> Filters = new List<FilterTip>();
 
         public static Build Read(string json)
         {
             object o = Json.Parse(json); if (Json.Int(o, "format") != Format) throw new FormatException("This file isn't a build this program knows."); Build b = new Build();
             b.Id = Json.Str(o, "id"); b.Name = Json.Str(o, "name"); b.Line = Json.Str(o, "line"); b.Class = Json.Str(o, "class"); b.Ascendancy = Json.Str(o, "ascendancy"); b.Patch = Json.Str(o, "patch"); b.Prices = Json.Str(o, "prices"); b.Source = Json.Str(o, "source"); b.SourceUrl = Json.Str(o, "sourceUrl"); b.Guessed = Json.Yes(o, "guessed"); b.Notes = Json.Strings(o, "notes");
-            foreach (object x in Json.List(o, "play")) b.Plays.Add(Play.Read(x)); foreach (object x in Json.List(o, "points")) b.Points.Add(Take.From(x)); foreach (object x in Json.List(o, "gear")) b.Gear.Add(Wear.From(x)); foreach (object x in Json.List(o, "gems")) b.Gems.Add(GemPlan.From(x)); foreach (object x in Json.List(o, "steps")) b.Steps.Add(Step.From(x)); foreach (object x in Json.List(o, "targets")) b.Targets.Add(Target.From(x));
+            foreach (object x in Json.List(o, "play")) b.Plays.Add(Play.Read(x)); foreach (object x in Json.List(o, "points")) b.Points.Add(Take.From(x)); foreach (object x in Json.List(o, "gear")) b.Gear.Add(Wear.From(x)); foreach (object x in Json.List(o, "gems")) b.Gems.Add(GemPlan.From(x)); foreach (object x in Json.List(o, "steps")) b.Steps.Add(Step.From(x)); foreach (object x in Json.List(o, "targets")) b.Targets.Add(Target.From(x)); foreach (object x in Json.List(o, "filters")) b.Filters.Add(FilterTip.Read(x));
             if (Json.Has(o, "respec")) b.Respec = Respec.From(Json.Map(o, "respec")); return b;
         }
         public string Write()
         {
             List<object> play = new List<object>(), points = new List<object>(), gear = new List<object>(), gems = new List<object>(), steps = new List<object>(), targets = new List<object>();
-            foreach (Play x in Plays) play.Add(x.Write()); foreach (Take x in Points) points.Add(x.Write()); foreach (Wear x in Gear) gear.Add(x.Write()); foreach (GemPlan x in Gems) gems.Add(x.Write()); foreach (Step x in Steps) steps.Add(x.Write()); foreach (Target x in Targets) targets.Add(x.Write());
-            return Json.Write(new Out().Put("format", Format).Put("id", Id).Put("name", Name).Put("line", Line).Put("class", Class).Put("ascendancy", Ascendancy).Put("patch", Patch).Put("prices", Prices).Put("source", Source).Put("sourceUrl", SourceUrl).Put("guessed", Guessed).Put("notes", Notes).Put("play", play).Put("points", points).Put("gear", gear).Put("gems", gems).Put("steps", steps).Put("targets", targets).Put("respec", Respec == null ? null : Respec.Write()));
+            foreach (Play x in Plays) play.Add(x.Write()); foreach (Take x in Points) points.Add(x.Write()); foreach (Wear x in Gear) gear.Add(x.Write()); foreach (GemPlan x in Gems) gems.Add(x.Write()); foreach (Step x in Steps) steps.Add(x.Write()); foreach (Target x in Targets) targets.Add(x.Write()); List<object> filters = new List<object>(); foreach (FilterTip x in Filters) filters.Add(x.Write());
+            return Json.Write(new Out().Put("format", Format).Put("id", Id).Put("name", Name).Put("line", Line).Put("class", Class).Put("ascendancy", Ascendancy).Put("patch", Patch).Put("prices", Prices).Put("source", Source).Put("sourceUrl", SourceUrl).Put("guessed", Guessed).Put("notes", Notes).Put("play", play).Put("points", points).Put("gear", gear).Put("gems", gems).Put("steps", steps).Put("targets", targets).Put("respec", Respec == null ? null : Respec.Write()).Put("filters", filters));
         }
     }
 
@@ -181,9 +189,10 @@ namespace BuildGuide
     /// <summary>A skill the player has, with its supports.</summary>
     sealed class GemHave
     {
-        public string Name = "", From = ""; public int Level, Quality, Set; public List<string> Supports = new List<string>(); public DateTime At;
-        public static GemHave Read(object o) { GemHave g = new GemHave(); g.Name = Json.Str(o, "name"); g.Level = Json.Int(o, "level"); g.Quality = Json.Int(o, "quality"); g.Set = Json.Int(o, "set"); g.Supports = Json.Strings(o, "supports"); g.From = Json.Str(o, "from"); g.At = Json.Time(o, "at"); return g; }
-        public Out Write() { return new Out().Put("name", Name).Put("level", Level).Put("quality", Quality).Put("set", Set).Put("supports", Supports).Put("from", From).Put("at", At); }
+        public string Name = "", From = ""; public int Level, Quality, Set; public List<string> Supports = new List<string>(); public DateTime At;      // Set: 1 or 2 when it only works in that weapon set, 3 for both, 0 not known. Supports: in the order of their sockets, "?" for one that couldn't be named
+        public int Sockets, Free; public bool Whole;    // Sockets: places for supports that are open, Free: those that are empty. Whole: supports and sockets were really looked at, so what isn't in the lists isn't there
+        public static GemHave Read(object o) { GemHave g = new GemHave(); g.Name = Json.Str(o, "name"); g.Level = Json.Int(o, "level"); g.Quality = Json.Int(o, "quality"); g.Set = Json.Int(o, "set"); g.Supports = Json.Strings(o, "supports"); g.From = Json.Str(o, "from"); g.At = Json.Time(o, "at"); g.Sockets = Json.Int(o, "sockets"); g.Free = Json.Int(o, "free"); g.Whole = Json.Yes(o, "read"); return g; }
+        public Out Write() { return new Out().Put("name", Name).Put("level", Level).Put("quality", Quality).Put("set", Set).Put("supports", Supports).Put("from", From).Put("at", At).Put("sockets", Sockets).Put("free", Free).Put("read", Whole); }
     }
     /// <summary>Done or skipped, when, and how the program knows.</summary>
     sealed class Mark
@@ -193,6 +202,13 @@ namespace BuildGuide
         public static Mark Read(object o) { return new Mark(Json.Yes(o, "skipped"), Json.Time(o, "at"), Json.Str(o, "from")); }
         public Out Write() { return new Out().Put("skipped", Skipped).Put("at", At).Put("from", From); }
     }
+
+    /// <summary>
+    /// Something in the bag that the program knows by its picture. Id: the end of the game's path, "Gallows/Act1/CroneDrop" for the Head of the Winter Wolf, or "uncut skill", "uncut support", "uncut spirit".
+    /// Several things can share one picture (every Book of Specialisation looks the same). Then Id is the picture ("Skillbooks/BileSoakedTome"), Name has all names with "|" between them, and Look.Items(Id) tells which items it can be: the act decides.
+    /// At: when a picture last showed it, set by the guide. Level: of an uncut gem, 0 when it couldn't be read. Count: always 1, each cell with an uncut gem is a thing of its own. X, Y: the cell of its upper left corner, 0 to 11 and 0 to 4.
+    /// </summary>
+    sealed class BagThing { public string Id = "", Name = ""; public int Level, Count, X, Y; public DateTime At; public static BagThing Read(object o) { BagThing b = new BagThing(); b.Id = Json.Str(o, "id"); b.Name = Json.Str(o, "name"); b.Level = Json.Int(o, "level"); b.Count = Json.Int(o, "count"); b.At = Json.Time(o, "at"); return b; } public Out Write() { return new Out().Put("id", Id).Put("name", Name).Put("level", Level).Put("count", Count).Put("at", At); } }
 
     /// <summary>One character: facts from the log (kept by Roster), progress in the build (kept by Guide), gear, gems and numbers (from Path of Building, Ctrl+C or typed in).</summary>
     sealed class Character
@@ -211,20 +227,27 @@ namespace BuildGuide
         public Dictionary<string, Worn> Gear = new Dictionary<string, Worn>(); public List<GemHave> Gems = new List<GemHave>(); public Dictionary<string, Known> Stats = new Dictionary<string, Known>();
         public Dictionary<string, DateTime> Rewards = new Dictionary<string, DateTime>();      // quest rewards seen in an import, by the game's name ("QuestFlagRewardPassiveCroneDropUsed"). See Rewards.Proves
         public string PobFile = ""; public DateTime PobAt;
+        // from the pictures: when each window was last read, what lies in the bag, and points to spend as the game's tree says
+        public List<BagThing> Bag = new List<BagThing>(); public DateTime BagAt, WornAt, SkillsAt, TreeAt; public int TreePoints = -1; public List<string> Empty = new List<string>(); public Dictionary<string, string> Bases = new Dictionary<string, string>();      // Empty and Bases as in Seen: slots with nothing in them, and slots with a thing that is no unique
+        public Dictionary<string, DateTime> LookedAt = new Dictionary<string, DateTime>(); public List<Worn> Off = new List<Worn>();     // LookedAt: slot -> when a picture last showed it clearly. One picture can show only some of them, a tooltip covers the rest. Off: what he took off, newest first, so that its numbers come back with it
+
+        /// <summary>A note in Shown: a picture didn't fit him, and nobody knows yet who is played. Behind it: when that was. Roster sets it and takes it away, the guide asks him.</summary>
+        public const string Odd = "who:";
 
         public static Character Read(string json)
         {
             object o = Json.Parse(json); Character c = new Character(); c.Name = Json.Str(o, "name"); c.Class = Json.Str(o, "class"); c.Mine = Json.Yes(o, "mine"); c.Level = Math.Max(1, Json.Int(o, "level")); c.LevelAt = Json.Time(o, "levelAt"); c.Area = Json.Str(o, "area"); c.AreaLevel = Json.Int(o, "areaLevel"); long seed; if (long.TryParse(Json.Str(o, "seed"), out seed)) c.Seed = seed; c.AreaAt = Json.Time(o, "areaAt"); c.Seen = Json.Time(o, "seen");
             foreach (KeyValuePair<string, object> p in Json.Map(o, "points")) c.Points[p.Key] = Json.Time(Json.Map(o, "points"), p.Key); foreach (KeyValuePair<string, object> p in Json.Map(o, "refunds")) c.Refunds[p.Key] = Json.Time(Json.Map(o, "refunds"), p.Key); c.QuestPoints = Json.Int(o, "questPoints"); c.SetPoints = Json.Int(o, "setPoints"); c.PointsAt = Json.Time(o, "pointsAt"); c.PointsFrom = Json.Str(o, "pointsFrom"); c.PointsWhole = Json.Yes(o, "pointsWhole");
             c.Build = Json.Str(o, "build"); foreach (KeyValuePair<string, object> p in Json.Map(o, "marks")) c.Marks[p.Key] = Mark.Read(p.Value); c.Shown = Json.Strings(o, "shown"); c.ToldLevel = Json.Int(o, "toldLevel"); c.Agreed = Json.Yes(o, "agreed");
-            foreach (object x in Json.List(o, "gear")) { Worn w = Worn.Read(x); if (w.Slot.Length > 0) c.Gear[w.Slot] = w; } foreach (object x in Json.List(o, "gems")) c.Gems.Add(GemHave.Read(x)); foreach (KeyValuePair<string, object> p in Json.Map(o, "stats")) c.Stats[p.Key] = Known.Read(p.Value); foreach (KeyValuePair<string, object> p in Json.Map(o, "rewards")) c.Rewards[p.Key] = Json.Time(Json.Map(o, "rewards"), p.Key); c.PobFile = Json.Str(o, "pobFile"); c.PobAt = Json.Time(o, "pobAt"); return c;
+            foreach (object x in Json.List(o, "gear")) { Worn w = Worn.Read(x); if (w.Slot.Length > 0) c.Gear[w.Slot] = w; } foreach (object x in Json.List(o, "gems")) c.Gems.Add(GemHave.Read(x)); foreach (KeyValuePair<string, object> p in Json.Map(o, "stats")) c.Stats[p.Key] = Known.Read(p.Value); foreach (KeyValuePair<string, object> p in Json.Map(o, "rewards")) c.Rewards[p.Key] = Json.Time(Json.Map(o, "rewards"), p.Key); c.PobFile = Json.Str(o, "pobFile"); c.PobAt = Json.Time(o, "pobAt");
+            foreach (object x in Json.List(o, "bag")) c.Bag.Add(BagThing.Read(x)); c.BagAt = Json.Time(o, "bagAt"); c.WornAt = Json.Time(o, "wornAt"); c.SkillsAt = Json.Time(o, "skillsAt"); c.TreeAt = Json.Time(o, "treeAt"); if (c.TreeAt != DateTime.MinValue) c.TreePoints = Json.Int(o, "treePoints"); foreach (KeyValuePair<string, object> p in Json.Map(o, "lookedAt")) c.LookedAt[p.Key] = Json.Time(Json.Map(o, "lookedAt"), p.Key); foreach (object x in Json.List(o, "off")) c.Off.Add(Worn.Read(x)); c.Empty = Json.Strings(o, "empty"); foreach (KeyValuePair<string, object> p in Json.Map(o, "bases")) c.Bases[p.Key] = p.Value as string ?? ""; return c;
         }
         public string Write()
         {
             Out pts = new Out(), back = new Out(), rewards = new Out(), marks = new Out(), stats = new Out(); foreach (KeyValuePair<string, DateTime> p in Points) pts[p.Key] = Json.Time(p.Value); foreach (KeyValuePair<string, DateTime> p in Refunds) back[p.Key] = Json.Time(p.Value); foreach (KeyValuePair<string, DateTime> p in Rewards) rewards[p.Key] = Json.Time(p.Value); foreach (KeyValuePair<string, Mark> p in Marks) marks[p.Key] = p.Value.Write(); foreach (KeyValuePair<string, Known> p in Stats) stats[p.Key] = p.Value.Write();
-            List<object> gear = new List<object>(), gems = new List<object>(); foreach (Worn w in Gear.Values) gear.Add(w.Write()); foreach (GemHave g in Gems) gems.Add(g.Write());
+            List<object> gear = new List<object>(), gems = new List<object>(); foreach (Worn w in Gear.Values) gear.Add(w.Write()); foreach (GemHave g in Gems) gems.Add(g.Write()); List<object> bag = new List<object>(), off = new List<object>(); foreach (Worn w in Off) off.Add(w.Write()); foreach (BagThing b in Bag) bag.Add(b.Write()); Out bases = new Out(), looked = new Out(); foreach (KeyValuePair<string, string> p in Bases) bases[p.Key] = p.Value; foreach (KeyValuePair<string, DateTime> p in LookedAt) looked[p.Key] = Json.Time(p.Value);
             return Json.Write(new Out().Put("name", Name).Put("class", Class).Put("mine", Mine).Put("level", Level).Put("levelAt", LevelAt).Put("area", Area).Put("areaLevel", AreaLevel).Put("seed", Seed == 0 ? "" : Seed.ToString(System.Globalization.CultureInfo.InvariantCulture)).Put("areaAt", AreaAt).Put("seen", Seen).Put("points", pts).Put("refunds", back).Put("questPoints", QuestPoints).Put("setPoints", SetPoints).Put("pointsAt", PointsAt).Put("pointsFrom", PointsFrom).Put("pointsWhole", PointsWhole)
-                .Put("build", Build).Put("marks", marks).Put("shown", Shown).Put("toldLevel", ToldLevel).Put("agreed", Agreed).Put("gear", gear).Put("gems", gems).Put("stats", stats).Put("rewards", rewards).Put("pobFile", PobFile).Put("pobAt", PobAt));
+                .Put("build", Build).Put("marks", marks).Put("shown", Shown).Put("toldLevel", ToldLevel).Put("agreed", Agreed).Put("gear", gear).Put("gems", gems).Put("stats", stats).Put("rewards", rewards).Put("pobFile", PobFile).Put("pobAt", PobAt).Put("bag", bag).Put("bagAt", BagAt).Put("wornAt", WornAt).Put("skillsAt", SkillsAt).Put("treeAt", TreeAt).Put("treePoints", TreePoints).Put("lookedAt", looked).Put("off", off).Put("empty", Empty).Put("bases", bases));
         }
     }
 
@@ -248,6 +271,6 @@ namespace BuildGuide
     }
     sealed class PopLine { public string Text = "", Why = ""; public Kind Kind; public Step Step; public PopLine() { } public PopLine(Kind kind, string text, string why, Step step) { Kind = kind; Text = text; Why = why; Step = step; } }
 
-    /// <summary>Something that will hurt later. Level 2: act now. Level 1: soon.</summary>
-    sealed class Warning { public string Id = "", Text = "", Why = ""; public int Level = 1; public Step Step; public DateTime At; public string From = ""; }     // At and From: age and source of the number behind it, if there is one
+    /// <summary>Something he should know now. Level 2: act now. Level 1: soon. Level 0: a tip, nothing is wrong. Tab and Slot: the page that shows more ("Gems", "Gear", "Tree"). Ask: only he can say that it is done, so it gets a button for its step.</summary>
+    sealed class Warning { public string Id = "", Text = "", Why = "", Tab = "", Slot = ""; public int Level = 1; public Step Step; public DateTime At; public string From = ""; public bool Ask; }     // At and From: age and source of what is behind it, if there is something
 }

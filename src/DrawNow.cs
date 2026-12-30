@@ -9,14 +9,18 @@ namespace BuildGuide
     {
         const string Legal = "This product isn’t affiliated with or endorsed by Grinding Gear Games in any way.";
         /// <summary>What the program looks at, and when it goes online. The first page and the settings say it, so it has to stay true.</summary>
-        string Reads() { return "It reads the game’s log, an item when you press Ctrl+C, " + (!set.Look ? "" : set.KeySheet > 0 ? "one picture when you open your inventory, skills or character window, " : "one picture when you open your inventory or skills, ") + "and your Path of Building files. It goes online only to look for a new version, and sends nothing about you."; }
+        string Reads()
+        {
+            string keys = "inventory, skills" + (set.KeySheet > 0 ? ", character" : "") + (set.KeyTree > 0 ? " or passive tree" : ""); if (keys.IndexOf(" or ", StringComparison.Ordinal) < 0) keys = keys.Substring(0, keys.LastIndexOf(", ", StringComparison.Ordinal)) + " or" + keys.Substring(keys.LastIndexOf(", ", StringComparison.Ordinal) + 1);
+            return "It reads the game’s log, an item when you press Ctrl+C, and your Path of Building files. " + (!set.Look ? "" : "It takes one picture of the game when you press the key of your " + keys + " window, or Ctrl, Alt, Shift or Esc while one is open. " + (set.LookKeep ? "The last 30 stay on your PC, as you chose. " : "No picture is saved. ")) + "It goes online only to look for a new version, and sends nothing about you.";
+        }
         const float Most = 770;                     // the big view is never higher than this, longer lists scroll
         float scroll, scrollAt = -1; string scrollTab = "";
 
         /// <summary>A list that may be longer than its place. The wheel moves it, and the bar can be dragged.</summary>
         float Rolling(float y, Func<float, float> list)
         {
-            if (scrollTab != set.Tab + slot) { scrollTab = set.Tab + slot; scroll = 0; } float room = Tallest(Home) - y - 10 * u, w = Broad * u; view = new RectangleF(0, y, w, room); int from = zones.Count; Region old = null; if (paint) { old = g.Clip; g.SetClip(view); }
+            if (scrollTab != Tab + slot) { scrollTab = Tab + slot; scroll = 0; } float room = Tallest(Home) - y - 10 * u, w = Broad * u; view = new RectangleF(0, y, w, room); int from = zones.Count; Region old = null; if (paint) { old = g.Clip; g.SetClip(view); }
             float tall = list(y - scroll * u) - y + scroll * u, most = Math.Max(0, (tall - room) / u); if (!paint && scroll > most) { scroll = most; zones.RemoveRange(from, zones.Count - from); list(y - scroll * u); } if (scroll > 0.5f) Shade(y, 14 * u, false); if (scroll < most - 0.5f) Shade(y + room - 26 * u, 26 * u, true); if (paint) { g.Clip = old; old.Dispose(); } view = RectangleF.Empty; if (most < 0.5f) return y + tall;
             Zone z = new Zone(); z.Name = "list"; z.At = new RectangleF(0, y, w, room); z.Wheel = delegate(int d, Point p) { scroll = Settings.Between(scroll - d * 0.6f, 0, most); Redraw(); }; zones.Insert(from, z);
             float bar = Math.Max(30 * u, room * room / tall), at = y + (room - bar) * scroll / most, bx = w - 7 * u; Fill(hover == "bar" ? Ink3 : Line, bx, at, 4 * u, bar, 2 * u);
@@ -35,23 +39,25 @@ namespace BuildGuide
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u; bool can = !set.Locked;
             if (wrong.Length > 0) y = NoLog(x, y, w) + 8 * u; for (int i = 0; i < Math.Min(wrong.Length > 0 ? 1 : 2, warnings.Count); i++) y = Careful(warnings[i], x, y, w, true) + 8 * u; if (warnings.Count > 0 || wrong.Length > 0) y += 3 * u;
-            bool full = false; if (now.Count > 1) { int lines = 3 + now[0].How.Count + 3 * (now.Count - 1); for (int i = 0; i < Math.Min(2, warnings.Count); i++) lines += warnings[i].Why.Length > 0 ? 2 : 1; full = lines > 9; }      // much to say: the second and third step get one line each
+            bool full = false; if (now.Count > 1) { int lines = 3 + now[0].How.Count + 3 * (now.Count - 1); for (int i = 0; i < Math.Min(2, warnings.Count); i++) lines += warnings[i].Why.Length > 0 ? 2 : 1; full = lines + 2 * Math.Min(3, here.Count) > 9; }      // much to say: the second and third step get one line each
             if (now.Count == 0) y = Idle(x, y, w); else for (int i = 0; i < now.Count; i++) y = i == 0 ? First(now[0], x, y, w, can) : full ? Brief(now[i], x, y, w, can) : Second(now[i], x, y, w, can);
-            if (unsure.Count > 0) y = NotChecked(x, y, w, can);
+            if (here.Count > 0) y = InArea(x, y, w, can); if (unsure.Count > 0) y = NotChecked(x, y, w, can);
             Play p = guide.PlayNow; if (p != null && p.Do.Count > 0) { y = Head("How to play", x, y, w); for (int i = 0; i < p.Do.Count; i++) { Put((i + 1).ToString(), 14, true, Ink3, x, y); y = Words(p.Do[i], 14, false, Ink, x + 17 * u, y, w - 17 * u, 3) + 2 * u; } if (p.Boss.Length > 0) y = Words((p.Boss.StartsWith("Boss", StringComparison.Ordinal) ? "" : "Boss: ") + p.Boss, 13.5f, false, Ink2, x + 17 * u, y, w - 17 * u, 3); }
-            if (next.Count > (now.Count == 0 ? 1 : 0)) { y = Head("Next", x, y, w); for (int i = now.Count == 0 ? 1 : 0; i < next.Count; i++) y = Entry(When(next[i]), next[i].Do, x, y, w, Before(next[i])); }
-            if (near.Count > 0)
+            if (next.Count > (now.Count == 0 ? 1 : 0) && Room(y, 60 * u)) { y = Head("Next", x, y, w); for (int i = now.Count == 0 ? 1 : 0; i < next.Count; i++) if (Room(y, 38 * u)) y = Entry(When(next[i]), next[i].Do, x, y, w, Before(next[i])); }
+            if (near.Count > 0 && Room(y, 90 * u))
             {
                 if (can) ButtonRight("quests", "All quests", x + w, y + 15 * u, delegate { slot = "quests"; Redraw(); }); y = Head("Still open near you", x, y + (can ? 4 : 0) * u, w, y + 9 * u) + (can ? 7 : 0) * u;
-                y = Words(Hint("talk"), 13, false, Ink3, x, y - (can ? 4 : 0) * u, w, 2) + 3 * u; foreach (Step q in near) { Step s = q; float end = can ? ButtonRight("done " + s.Id, "Done", x + w, y + 3 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }) : x + w; Put(Fit(s.Do, 14.5f, true, end - x), 14.5f, true, Ink2, x, y); Put(Fit(Gives(s), 13.5f, false, end - x), 13.5f, false, Ink3, x, y + Tall(14.5f)); y += Tall(14.5f) + Tall(13.5f) + 5 * u; }
+                y = Words(Hint("talk"), 13, false, Ink3, x, y - (can ? 4 : 0) * u, w, 2) + 3 * u; foreach (Step q in near) { Step s = q; if (!Room(y, Tall(14.5f) + Tall(13.5f))) break; float end = can ? ButtonRight("done " + s.Id, "Done", x + w, y + 3 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }) : x + w; Put(Fit(s.Do, 14.5f, true, end - x), 14.5f, true, Ink2, x, y); Put(Fit(Gives(s), 13.5f, false, end - x), 13.5f, false, Ink3, x, y + Tall(14.5f)); y += Tall(14.5f) + Tall(13.5f) + 5 * u; }
             }
-            if (last != null)
+            if (last != null && Room(y, (10 + ButtonTall) * u))
             {
                 y += 10 * u; float end = x + w; if (can) { end = ButtonRight("ticked", "All", end, y, delegate { slot = "ticked"; Redraw(); }); if (guide.CanUndo) end = ButtonRight("undo", "Undo", end, y, delegate { guide.Undo(); Redraw(); }); }
                 float k = Past(last, x, y + 4 * u); Put(Fit(last.Do, 14, false, end - k), 14, false, Ink2, k, y + 4 * u); y += ButtonTall * u;
             }
             return y;
         }
+        /// <summary>Locked, he can’t scroll: then something that doesn’t fit as a whole is left out.</summary>
+        bool Room(float y, float h) { return !set.Locked || view.IsEmpty || y + h + 8 * u <= view.Bottom; }
         /// <summary>What he can switch on, so that something ticks itself from now on. Shown where he would have to tick it by hand. Empty when it works already.</summary>
         string Hint(string id) { foreach (Sight s in host.Sights) if (s.Id == id) return s.Good ? "" : s.Hint; return ""; }
         /// <summary>What nothing can prove, so it steps aside by itself. He can say that he has it: all that stand here with the button, or one with a click on its name.</summary>
@@ -67,7 +73,16 @@ namespace BuildGuide
                 Step s = some[i]; string id = "have " + s.Id, t = Fit(Called(s), 14.5f, true, w - 10 * u); float n = Measure(t, 14.5f, true); if (k > x && k + Measure(t + ",", 14.5f, true) + 7 * u > x + w) { k = x; y += Tall(14.5f) + 3 * u; } bool on = can && hover == id; Put(t, 14.5f, true, on ? Ink : Ink2, k, y);
                 if (on) Fill(Ink, k, y + Tall(14.5f) - 1 * u, n, Math.Max(1, u), 0); if (can) Add(id, new RectangleF(k - 3 * u, y - 2 * u, n + 6 * u, Tall(14.5f) + 4 * u), delegate { guide.Tick(s, Sources.You); Redraw(); }); if (i < some.Count - 1) Put(",", 14.5f, true, Ink3, k + n, y); k += Measure(t + ",", 14.5f, true) + 7 * u;
             }
-            int more = unsure.Count - some.Count; y += Tall(14.5f); if (more > 0) y = Words("And " + more + " more after these", 13, false, Ink3, x, y + 1 * u, w, 1); string hint = set.Look ? Hint("look") : "Switch on “Look when I open my inventory” in Settings, then gear ticks itself."; return Words(hint.Length > 0 ? hint : Hint("pob"), 13, false, Ink3, x, y + 2 * u, w, 2) + 2 * u;
+            int more = unsure.Count - some.Count; y += Tall(14.5f); if (more > 0) y = Words("And " + more + " more after these", 13, false, Ink3, x, y + 1 * u, w, 1); string hint = set.Look ? Hint("look") : "Switch on “" + LookName + "” in Settings, then gear and gems tick themselves."; return Words(hint.Length > 0 ? hint : Hint("pob"), 13, false, Ink3, x, y + 2 * u, w, 2) + 2 * u;
+        }
+        /// <summary>What not to miss where he is right now: a bonus for good, a quest item to pick up. Gone when it is done.</summary>
+        float InArea(float x, float y, float w, bool can)
+        {
+            y = Head("In this area", x, y, w); for (int i = 0; i < Math.Min(3, here.Count); i++)
+            {
+                AreaNote n = here[i]; float end = x + w, top = y; if (can) end = ButtonRight("away " + n.Id, "Done", end, y + 1 * u, delegate { guide.Away(n); Redraw(); }); y = Words(n.Text, 14.5f, true, Ink, x, y, end - x, 2); y = Words(n.Why, 13.5f, false, Ink3, x, y, end - x, 2); y = Math.Max(y, can ? top + (ButtonTall + 2) * u : y) + 5 * u;
+            }
+            return y;
         }
         /// <summary>The thing itself, without the verb: "Jarngreipr", "Freezing Mark".</summary>
         string Called(Step s) { return s.Wear != null ? Short(s.Wear) : s.Gem != null ? s.Gem.Name.Replace('\'', '’') : s.Do; }
@@ -116,8 +131,14 @@ namespace BuildGuide
 
         float First(Step s, float x, float y, float w, bool can)
         {
-            y = Label(s, true, x, y, w); y = Words(s.Do, 24, true, Ink, x, y, w, 3); y = Words(s.Why, 15.5f, false, Ink2, x, y + 1 * u, w, 3); foreach (string h in s.How) y = Words(h, 14, false, Ink2, x, y + 3 * u, w, 3);
+            y = Label(s, true, x, y, w); y = Words(s.Do, 24, true, Ink, x, y, w, 3); y = Words(s.Why, 15.5f, false, Ink2, x, y + 1 * u, w, 3); if (s.Gem != null) y = Cutting(s, x, y, w); else foreach (string h in s.How) y = Words(h, 14, false, Ink2, x, y + 3 * u, w, s.Take != null ? 6 : 3);
             if (s.Wear != null && s.Wear.Price.Length > 0) y = Words("Pay " + s.Wear.Price, 14, false, Ink2, x, y + 3 * u, w, 1); if (can) y = Buttons(s, x, y + 9 * u, true) + 4 * u; return y + (can ? 5 : 10) * u;
+        }
+        /// <summary>How he gets a skill and its supports: which uncut gem, and of which level.</summary>
+        float Cutting(Step s, float x, float y, float w)
+        {
+            bool swap = Plan.Before(s.Gem, guide.Build.Gems); string made = GemCheck.CutOf(s.Gem, guide).Line; if (!swap && !s.How.Exists(delegate(string h) { return h.StartsWith(made, StringComparison.Ordinal); })) y = Words(made, 14, false, Ink, x, y + 3 * u, w, 2);
+            foreach (string h in s.How) { string t = Levels(h, swap); y = Words(t, 14, false, Ink2, x, y + 3 * u, w, 3); if (t.IndexOf("(uncut ", StringComparison.Ordinal) > 0 && Array.Exists(new string[] { "Supports: ", "In: ", "Out: " }, delegate(string q) { return t.StartsWith(q, StringComparison.Ordinal); })) y = Words("Uncut 4 means: make it from an Uncut Support Gem (Level 4) or higher.", 13, false, Ink3, x, y, w, 2); } return y;
         }
         float Buttons(Step s, float x, float y, bool more)
         {
@@ -195,7 +216,7 @@ namespace BuildGuide
             }
             if (set.Locked) return Unlock(x, y + 2 * u, w); y += 4 * u; Put("Load another", 14, true, Ink2, x, y); y += Tall(14) + 5 * u; float c = Button("load code", "Copied code", x, y, delegate { host.LoadFromClipboard(); }); Button("load file", "A file", c, y, delegate { host.LoadFromFile(); }); y += (ButtonTall + 6) * u;
             y = Words("Copy a Path of Building code first, then click “Copied code”.", 13, false, Ink3, x, y, w, 2) + 9 * u; Rule(x, y, w); y += 8 * u;
-            y = Words(Reads(), 13, false, Ink2, x, y, w, 6) + 6 * u; return Words(Legal, 12, false, Ink3, x, y, w, 3);
+            y = Words(Reads(), 13, false, Ink2, x, y, w, 8) + 6 * u; return Words(Legal, 12, false, Ink3, x, y, w, 3);
         }
         float Late(LateStart l, float x, float y, float w)
         {

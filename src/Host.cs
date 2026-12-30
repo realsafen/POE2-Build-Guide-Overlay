@@ -23,7 +23,7 @@ namespace BuildGuide
         void TypeStats();                              // opens a small normal window to type resistances, attributes and gold
         void ChooseLog();
         void ChoosePobFolder();
-        void AskKey(string which);                     // "open", "lock", "done", "big", and "bag", "skills", "sheet" for the game's own keys: the next key pressed becomes that key. AskKey("") stops asking
+        void AskKey(string which);                     // "open", "lock", "done", "big", and "bag", "skills", "sheet", "tree" for the game's own keys: the next key pressed becomes that key. AskKey("") stops asking
         string AskingKey { get; }                      // which one is being asked for right now, or ""
         string GameFileState { get; }                  // the game's own .build file: "written 14:05" or what is wrong
         string PobState { get; }                       // "imported 12 minutes ago", "Zara.xml, 2 days ago" or "nothing yet"

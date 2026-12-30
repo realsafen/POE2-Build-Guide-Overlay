@@ -37,16 +37,16 @@ namespace BuildGuide
         public void KeepOnTop() { Native.KeepOnTop(Handle); }
 
         // ---- place and size -------------------------------------------------------------------------------------
-        protected override float Broad { get { return set.Big ? BigWide : asking ? AskWide : SmallWide; } }
+        protected override float Broad { get { return Full ? BigWide : asking ? AskWide : SmallWide; } }
         protected override Rectangle Home { get { return set.X == int.MinValue ? Screen.PrimaryScreen.Bounds : Screen.FromPoint(new Point(set.X + 20, set.Y + 10)).Bounds; } }
         /// <summary>The height that every page of the big view fits into, in pixels. Its place leaves room for all of it, so the upper edge and the tabs stay where they are when he changes the page.</summary>
         float Tallest(Rectangle s) { return Math.Min(Most * u, s.Height * 0.94f); }
-        int Room(Rectangle s, int h) { return set.Big ? Math.Max(h, (int)Math.Ceiling(Tallest(s))) : h; }
+        int Room(Rectangle s, int h) { return Full ? Math.Max(h, (int)Math.Ceiling(Tallest(s))) : h; }
         protected override Point Spot(int w, int h)
         {
             Rectangle s = Home; int tall = Room(s, h); if (set.X != int.MinValue) return Inside(s, set.X, set.Y, w, tall);
             // The first place, until he drags it. Small: just below the usual place of the DPS meter. Big: right of that column, left of the character, above the life globe and the flasks
-            int x = s.X + (int)(s.Width * 0.015), y = s.Y + (int)(s.Height * 0.47); if (set.Big) { x = Math.Max(x, Math.Min(x + (int)(s.Height * 0.26), s.X + s.Width / 2 - (int)(s.Height * 0.065) - w)); y = Math.Min(y, s.Y + (int)(s.Height * 0.88) - tall); } return Inside(s, x, y, w, tall);
+            int x = s.X + (int)(s.Width * 0.015), y = s.Y + (int)(s.Height * 0.47); if (Full) { x = Math.Max(x, Math.Min(x + (int)(s.Height * 0.26), s.X + s.Width / 2 - (int)(s.Height * 0.065) - w)); y = Math.Min(y, s.Y + (int)(s.Height * 0.88) - tall); } return Inside(s, x, y, w, tall);
         }
         protected override void Dropped() { Point c = new Point(Left + Width / 2, Top + Height / 2); Rectangle s = Screen.FromPoint(c).Bounds; Point p = Inside(s, Left, Top, Width, Room(s, Height)); set.X = p.X; set.Y = p.Y; host.SettingsChanged(); Redraw(); }
         protected override void Look() { Redraw(); }
@@ -55,17 +55,40 @@ namespace BuildGuide
             if (boundsAt.IsEmpty) { boundsAt = Size; sizeAt = set.Size; if (set.X == int.MinValue) { set.X = Left; set.Y = Top; } } double w = boundsAt.Width, h = boundsAt.Height;
             set.Size = (float)Math.Round(Settings.Between((float)(sizeAt * ((w + way.X) * w + (h + way.Y) * h) / (w * w + h * h)), 0.7f, 2f), 2); if (end) { boundsAt = Size.Empty; host.SettingsChanged(); } Redraw();
         }
-        void Grow(bool big) { set.Big = big; hover = ""; host.SettingsChanged(); Redraw(); }
-        void Open(string tab) { set.Tab = tab; set.Big = true; hover = ""; slot = ""; follow = fitted = true; picked = null; host.SettingsChanged(); Redraw(); }
+        void Grow(bool big) { Own(); set.Big = big; hover = ""; host.SettingsChanged(); Redraw(); }
+        void Open(string tab) { Own(); set.Tab = tab; set.Big = true; hover = ""; slot = ""; follow = fitted = true; picked = null; host.SettingsChanged(); Redraw(); }
+
+        // ---- a page that comes by itself ------------------------------------------------------------------------
+        string visit, slotWas = "", rollWas = ""; float scrollWas, zoomWas; PointF eyeWas; bool followWas, fittedWas; Game.Node pickedWas;      // visit: the page that is up by itself, or null. The settings only ever hold what he chose, so nothing of this is saved
+        bool Full { get { return visit != null || set.Big; } }
+        string Tab { get { return visit ?? set.Tab; } }
+        /// <summary>A page is up by itself. The overlay may be on the screen although he had it hidden.</summary>
+        public bool Visiting { get { return visit != null; } }
+        /// <summary>Shows a page in the big view as long as something in the game is open, whatever he had on the screen: nothing, the small view or another page. Does nothing while he has a question to answer first.</summary>
+        public void Visit(string tab)
+        {
+            if (visit != null) return; Gather(); if (asking || guide == null || me == null) return; slotWas = slot; rollWas = scrollTab; scrollWas = scroll; eyeWas = eye; zoomWas = zoom; followWas = follow; fittedWas = fitted; pickedWas = picked;
+            visit = tab; slot = ""; follow = fitted = true; picked = null; hover = ""; if (Up) Redraw(); else Appear(true);
+        }
+        /// <summary>Everything as it was before Visit. When he has chosen another view himself meanwhile, it stays as he left it.</summary>
+        public new void Leave()
+        {
+            if (visit == null) return; visit = null; slot = slotWas; scrollTab = rollWas; scroll = scrollWas; eye = eyeWas; zoom = zoomWas; follow = followWas; fitted = fittedWas; picked = pickedWas; hover = ""; if (Up && !set.Up) Appear(false); else Redraw();
+        }
+        /// <summary>He decides from here on, nothing goes back later.</summary>
+        public void Stay() { visit = null; }
+        /// <summary>The small view or the big one.</summary>
+        public void Flip() { Grow(!Full); }
+        void Own() { if (visit != null) set.Up = true; Stay(); }
 
         // ---- what is known right now ----------------------------------------------------------------------------
         const string Reading = "Reading the log"; string wrong = "";      // wrong: what is the matter with the log, or ""
         bool asking, talkFirst, stranger, through, locked, live; Guide guide;      // live: something on the screen changes with the clock
-        Character me; List<Step> now = new List<Step>(), next = new List<Step>(), near = new List<Step>(), unsure = new List<Step>(); List<Warning> warnings = new List<Warning>(); int spend; Step last; readonly List<KeyValuePair<DateTime, Step>> done = new List<KeyValuePair<DateTime, Step>>();
+        Character me; List<Step> now = new List<Step>(), next = new List<Step>(), near = new List<Step>(), unsure = new List<Step>(); List<Warning> warnings = new List<Warning>(); List<AreaNote> here = new List<AreaNote>(); List<GearReport> gear = new List<GearReport>(); List<GemReport> gems = new List<GemReport>(); List<GemNote> fix = new List<GemNote>(); int spend; Step last; readonly List<KeyValuePair<DateTime, Step>> done = new List<KeyValuePair<DateTime, Step>>();
         protected override void Gather()
         {
-            guide = host.Guide; me = host.Me; now.Clear(); next.Clear(); near.Clear(); unsure.Clear(); live = false; warnings = new List<Warning>(); spend = -1; last = null;
-            if (guide != null && me != null) { now = guide.Now(3); next = guide.Next(3); warnings = guide.Warnings(); spend = guide.PointsToSpend; if (set.Big) { Near(); Past(); unsure = guide.Unchecked(); } }
+            guide = host.Guide; me = host.Me; now.Clear(); next.Clear(); near.Clear(); unsure.Clear(); here = new List<AreaNote>(); gear = new List<GearReport>(); gems = new List<GemReport>(); fix = new List<GemNote>(); live = false; warnings = new List<Warning>(); spend = -1; last = null;
+            if (guide != null && me != null) { now = guide.Now(3); next = guide.Next(3); warnings = guide.Warnings(); spend = guide.PointsToSpend; if (Full) { if (set.Tips) here = guide.Here(); Near(); Past(); unsure = guide.Unchecked(); if (Tab == "Gear") gear = GearCheck.All(guide); if (Tab == "Gems") { gems = GemCheck.All(guide); fix = GemCheck.Now(guide); } } }
             stranger = me != null && !me.Mine && me.Name.Length > 0;      // only a name in the log so far, perhaps another player
             talkFirst = set.Talk.Length == 0 && host.LogState != Reading && !Talks();
             asking = talkFirst || stranger || guide == null || set.Build.Length == 0 || guide.Late != null || !guide.Fits; wrong = host.LogState == Reading ? "" : host.LogState;
@@ -76,11 +99,11 @@ namespace BuildGuide
             Game.Area here = me == null ? null : Game.AreaOf(me.Area); int act = here == null ? 0 : here.Act; List<KeyValuePair<int, Step>> l = new List<KeyValuePair<int, Step>>();
             foreach (Step s in guide.Steps)
             {
-                if (s.Kind != Kind.Quest && s.Kind != Kind.Trial || s.Area.Length == 0 || now.Contains(s) || next.Contains(s)) continue; State st = guide.StateOf(s); if (st != State.Now && st != State.Later || me != null && s.Level > me.Level + (s.Kind == Kind.Trial ? 0 : 5)) continue; int far = 9;
+                if (s.Kind != Kind.Quest && s.Kind != Kind.Trial || s.Area.Length == 0 || now.Contains(s) || next.Contains(s) || this.here.Exists(delegate(AreaNote n) { return n.Step == s.Id; }) || warnings.Exists(delegate(Warning a) { return a.Step == s; })) continue; State st = guide.StateOf(s); if (st != State.Now && st != State.Later || me != null && s.Level > me.Level + (s.Kind == Kind.Trial ? 0 : 5)) continue; int far = 9;
                 foreach (string a in s.Area.Split(' ')) { if (me != null && a == me.Area) far = 0; else if (here != null && Array.IndexOf(here.Links, a) >= 0) far = Math.Min(far, 1); else { Game.Area b = Game.AreaOf(a); if (b != null && b.Act == act && act > 0) far = Math.Min(far, 2); } }
                 if (far < 9) l.Add(new KeyValuePair<int, Step>(far * 1000 + Math.Abs((s.AreaLevel > 0 ? s.AreaLevel : s.Level) - me.Level), s));
             }
-            l.Sort(delegate(KeyValuePair<int, Step> a, KeyValuePair<int, Step> b) { return a.Key != b.Key ? a.Key.CompareTo(b.Key) : a.Value.Order.CompareTo(b.Value.Order); }); foreach (KeyValuePair<int, Step> p in l) if (near.Count < 3) near.Add(p.Value);
+            l.Sort(delegate(KeyValuePair<int, Step> a, KeyValuePair<int, Step> b) { return a.Key != b.Key ? a.Key.CompareTo(b.Key) : a.Value.Order.CompareTo(b.Value.Order); }); foreach (KeyValuePair<int, Step> p in l) if (near.Count + Math.Min(3, this.here.Count) < 3) near.Add(p.Value);
         }
         /// <summary>What is ticked, with the time, the newest first.</summary>
         void Past()
@@ -93,11 +116,11 @@ namespace BuildGuide
         protected override float Compose()
         {
             view = RectangleF.Empty; float y = Header(), h;
-            if (!set.Big || set.Locked && asking) h = asking ? Ask(y + 2 * u) : Small(y);
+            if (!Full || set.Locked && asking) h = asking ? Ask(y + 2 * u) : Small(y);
             else
             {
                 if (!set.Locked) y = TabRow(y);
-                if (set.Tab == "Settings" && !set.Locked) h = Setup(y); else if (asking) h = Ask(y + 8 * u); else if (set.Tab == "Tree") h = TreeTab(y); else if (set.Tab == "Gear") h = GearTab(y); else if (set.Tab == "Gems") h = GemTab(y); else h = NowTab(y);
+                if (Tab == "Settings" && !set.Locked) h = Setup(y); else if (asking) h = Ask(y + 8 * u); else if (Tab == "Tree") h = TreeTab(y); else if (Tab == "Gear") h = GearTab(y); else if (Tab == "Gems") h = GemTab(y); else h = NowTab(y);
             }
             h += 10 * u; if (!set.Locked) Grip(h); return h;
         }
@@ -109,8 +132,8 @@ namespace BuildGuide
             if (!set.Locked)
             {
                 right = Sign(right, "hide", delegate { host.Hide(); }); right = Sign(right, "lock", delegate { set.Locked = !set.Locked; host.SettingsChanged(); ApplyLock(); });
-                right = Sign(right, "big", delegate { Grow(!set.Big); }); if (host.Updater != null && host.Updater.New.Length > 0) right = Sign(right, "update", delegate { Open("Settings"); });
-                if (hover == "hide") t = "Hide. " + Settings.KeyName(set.KeyOpen) + " brings it back"; if (hover == "lock") t = "Lock: clicks go to the game"; if (hover == "big") t = set.Big ? "Small view" : "Big view"; if (hover == "update") t = "Version " + host.Updater.New + " is ready"; if (hover == "hide" || hover == "lock" || hover == "big" || hover == "update") { c = Ink; news = false; } if (hover.StartsWith("have ", StringComparison.Ordinal)) { t = "Click if you have this one"; c = Ink; news = false; }
+                right = Sign(right, "big", Flip); if (host.Updater != null && host.Updater.New.Length > 0) right = Sign(right, "update", delegate { Open("Settings"); });
+                if (hover == "hide") t = "Hide. " + Settings.KeyName(set.KeyOpen) + " brings it back"; if (hover == "lock") t = "Lock: clicks go to the game"; if (hover == "big") t = Full ? "Small view" : "Big view"; if (hover == "update") t = "Version " + host.Updater.New + " is ready"; if (hover == "hide" || hover == "lock" || hover == "big" || hover == "update") { c = Ink; news = false; } if (hover.StartsWith("have ", StringComparison.Ordinal)) { t = "Click if you have this one"; c = Ink; news = false; }
             }
             else right = (Broad - Pad) * u;
             if (news) { t = said; c = Ink; if (saidTone == Tone.Good) { Tick(Green, x, 9.5f * u, 12 * u); x += 17 * u; } else if (saidTone != Tone.Info) { Dot(saidTone == Tone.Step ? Gold : Orange, x, 13 * u, 7 * u); x += 13 * u; } }
@@ -126,12 +149,12 @@ namespace BuildGuide
         }
         float Sign(float right, string name, Action act)
         {
-            float w = 23 * u, x = right - w, cx = x + w / 2, cy = 16 * u, r = 4 * u; Add(name, new RectangleF(x, 3 * u, w, 26 * u), act); Mix(name == hover ? 1 : 2); Mix(set.Big ? 1 : 2); if (!paint) return x;
+            float w = 23 * u, x = right - w, cx = x + w / 2, cy = 16 * u, r = 4 * u; Add(name, new RectangleF(x, 3 * u, w, 26 * u), act); Mix(name == hover ? 1 : 2); Mix(Full ? 1 : 2); if (!paint) return x;
             using (Pen p = new Pen(hover == name || name == "update" ? Ink : Ink3, 1.6f * u))
             {
                 p.StartCap = p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round;
                 if (name == "hide") { g.DrawLine(p, cx - r, cy - r, cx + r, cy + r); g.DrawLine(p, cx - r, cy + r, cx + r, cy - r); }
-                if (name == "big") { float k = set.Big ? -1 : 1; g.DrawLines(p, new PointF[] { new PointF(cx - 4.8f * u, cy - 2.2f * u * k), new PointF(cx, cy + 2.6f * u * k), new PointF(cx + 4.8f * u, cy - 2.2f * u * k) }); }
+                if (name == "big") { float k = Full ? -1 : 1; g.DrawLines(p, new PointF[] { new PointF(cx - 4.8f * u, cy - 2.2f * u * k), new PointF(cx, cy + 2.6f * u * k), new PointF(cx + 4.8f * u, cy - 2.2f * u * k) }); }
                 if (name == "update") { g.DrawLine(p, cx, cy - 5 * u, cx, cy + 1.8f * u); g.DrawLines(p, new PointF[] { new PointF(cx - 3.4f * u, cy - 1.4f * u), new PointF(cx, cy + 2.2f * u), new PointF(cx + 3.4f * u, cy - 1.4f * u) }); g.DrawLine(p, cx - 4.4f * u, cy + 5.4f * u, cx + 4.4f * u, cy + 5.4f * u); }
                 if (name == "lock") { g.DrawRectangle(p, cx - 4.2f * u, cy - 0.8f * u, 8.4f * u, 5.8f * u); g.DrawArc(p, cx - 2.9f * u, cy - 5.6f * u, 5.8f * u, 7.6f * u, 180, 180); }
             }
@@ -146,7 +169,7 @@ namespace BuildGuide
         {
             float x = Pad * u; foreach (string t in Tabs)
             {
-                string tab = t; bool on = set.Tab == t; float w = Measure(t, 15, true); Put(t, 15, true, on || hover == "tab " + t ? Ink : Ink3, x, y); if (on) Fill(Ink, x, y + 24 * u, w, 2 * u, 1 * u);
+                string tab = t; bool on = Tab == t; float w = Measure(t, 15, true); Put(t, 15, true, on || hover == "tab " + t ? Ink : Ink3, x, y); if (on) Fill(Ink, x, y + 24 * u, w, 2 * u, 1 * u);
                 Add("tab " + t, new RectangleF(x - 9 * u, y - 4 * u, w + 18 * u, 32 * u), delegate { Open(tab); }); x += w + 24 * u;
             }
             Rule(Pad * u, y + 26 * u, (Broad - 2 * Pad) * u); return y + 34 * u;
@@ -165,10 +188,10 @@ namespace BuildGuide
             }
             return y;
         }
-        /// <summary>"Do now" in gold, "Level 34" in grey, and where it happens.</summary>
+        /// <summary>"Do now" in gold, "Level 34" in grey, and where it happens. "Nothing to do" only when no notice asks him for something either.</summary>
         float Label(Step s, bool can, float x, float y, float w)
         {
-            bool fight = can && s == guide.Fighting; string t = fight ? "You are fighting now" : can ? "Do now" : "Nothing to do. " + (s.Level > me.Level ? "Next at level " + s.Level : Waits(s) ? "With your next point:" : "Next:"); Put(t, 14, true, can ? Gold : Ink3, x, y); float right = x + w; if (spend > 0) right = PutRight(spend == 1 ? "1 point to spend" : spend + " points to spend", 13.5f, false, Ink2, right, y + 0.4f * u) - 10 * u;
+            bool fight = can && s == guide.Fighting, asked = here.Count > 0 || warnings.Exists(delegate(Warning a) { return a.Ask || a.Tab.Length > 0; }); string t = fight ? "You are fighting now" : can ? "Do now" : (asked ? "" : "Nothing to do. ") + (s.Level > me.Level ? "Next at level " + s.Level : Waits(s) ? "With your next point:" : "Next:"); Put(t, 14, true, can ? Gold : Ink3, x, y); float right = x + w; if (spend > 0) right = PutRight(spend == 1 ? "1 point to spend" : spend + " points to spend", 13.5f, false, Ink2, right, y + 0.4f * u) - 10 * u;
             string at = At(s); if (can && !fight && at.Length > 0) { float from = x + Measure(t, 14, true) + 7 * u; Put(Fit(at, 13.5f, false, right - from), 13.5f, false, Ink2, from, y + 0.4f * u); } return y + Tall(14) + 1 * u;
         }
         /// <summary>When a later step comes: "Level 34", or what it waits for.</summary>
@@ -178,11 +201,13 @@ namespace BuildGuide
         string At(Step s) { if (s.Area.Length == 0) return ""; foreach (string a in s.Area.Split(' ')) if (me != null && a == me.Area) return "here"; string b = Named(s.Area.Split(' ')[0]); return b.Length > 0 ? "in " + b : ""; }
         /// <summary>The name of a place, or nothing: some have one only for the makers of the game ("[DNT] ..."), new ones are not known yet.</summary>
         static string Named(string area) { Game.Area a = Game.AreaOf(area); return a != null ? a.Name.StartsWith("[", StringComparison.Ordinal) ? "" : a.Name : Game.Safe(area) ? "your hideout" : ""; }
-        /// <summary>A warning: orange dot and a word, then what is wrong.</summary>
-        float Careful(Warning a, float x, float y, float w, bool why)
+        /// <summary>One thing he should know: a dot and a word, then what it is. Orange when something is wrong, gold for a tip and for what he can do at once. On the page it has a button when a click helps: to the page where it stands, or "Done".</summary>
+        float Careful(Warning a, float x, float y, float w, bool page)
         {
-            string word = a.Level > 1 ? "Careful" : "Note"; Dot(Orange, x, y + 5.5f * u, 8 * u); x += 13 * u; w -= 13 * u; Put(word, 14, true, Orange, x, y); y = Behind(a.Text, 14, Ink, x, y, w, Measure(word, 14, true) + 7 * u, 3);
-            if (why) { y = Words(a.Why, 13, false, Ink2, x, y, w, 2); if (a.From.Length > 0) y = Words(Source(a.From, a.At), 12.5f, false, Ink3, x, y, w, 1); } return y;
+            bool act = a.Ask && a.Tab.Length == 0; string word = act ? "Do now" : a.Level > 1 ? "Careful" : a.Level > 0 ? "Note" : "Tip"; Color c = act || a.Level < 1 ? Gold : Orange; float right = x + w, end = right, top = y;
+            if (page && !set.Locked) { if (a.Tab.Length > 0) end = ButtonRight("show " + a.Id, "Show", right, y, delegate { Open(a.Tab); slot = a.Slot; Redraw(); }); else if (a.Ask && a.Step != null) end = ButtonRight("did " + a.Id, "Done", right, y, delegate { guide.Tick(a.Step, Sources.You); Redraw(); }); }
+            Dot(c, x, y + 5.5f * u, 8 * u); x += 13 * u; w = end - x; Put(word, 14, true, c, x, y); y = Behind(a.Text, 14, Ink, x, y, w, Measure(word, 14, true) + 7 * u, 3);
+            if (page) { y = Words(a.Why, 13, false, Ink2, x, y, w, 2); if (a.From.Length > 0) y = Words(Source(a.From, a.At), 12.5f, false, Ink3, x, y, w, 1); } return end < right ? Math.Max(y, top + ButtonTall * u) : y;
         }
         /// <summary>Text that begins behind a word and goes on below it.</summary>
         float Behind(string s, float size, Color c, float x, float y, float w, float used, int max)
@@ -193,7 +218,7 @@ namespace BuildGuide
         }
 
         // ---- words ----------------------------------------------------------------------------------------------
-        string Source(string from, DateTime at) { return (from == Sources.You ? "Typed in by you" : from == Sources.Log ? "From the game’s log" : from == Sources.Screen ? "Seen on the screen" : "From " + from) + ", " + Ago(at); }
+        string Source(string from, DateTime at) { return (from == Sources.You ? "Typed in by you" : from == Sources.Log ? "From the game’s log" : from == Sources.Screen ? "Seen on the screen" : from == Sources.Copy ? "Read with Ctrl+C" : "From " + from) + ", " + Ago(at); }
         string Ago(DateTime at)
         {
             TimeSpan t = host.Now - at; if (at == DateTime.MinValue) return "age unknown"; if (t.TotalMinutes < 1) return "just now"; if (t.TotalMinutes < 60) return Many((int)t.TotalMinutes, "minute"); if (t.TotalHours < 24) return Many((int)t.TotalHours, "hour"); return t.TotalDays < 2 ? "yesterday" : Many((int)t.TotalDays, "day");

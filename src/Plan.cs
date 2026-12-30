@@ -53,10 +53,25 @@ namespace BuildGuide
         static Step Gem(GemPlan g, List<GemPlan> all)
         {
             Step s = new Step(); s.Gem = g; s.After = g.After; s.Kind = Kind.Gem; s.Level = g.Level; s.Do = (Before(g, all) ? "Change the supports of " : "Add ") + Nice(g.Name); s.Why = Nice(g.Why); s.Must = g.Must;
-            if (g.Supports.Count > 0) s.How.Add("Supports: " + Nice(string.Join(", ", g.Supports.ToArray()))); if (g.Set > 0 && g.Note.IndexOf("weapon set", StringComparison.Ordinal) < 0) s.How.Add("Only in weapon set " + g.Set); if (g.Note.Length > 0) s.How.Add(Nice(g.Note)); return s;
+            bool had = Before(g, all); string first = Swap(g, all); if (!had) { Cut c = CutOf(g, all); if (c.Level > 0) first = c.Line + "."; } if (first.Length > 0) s.How.Add(first); if (g.Supports.Count > 0) s.How.Add("Supports: " + string.Join(", ", (had ? g.Supports.ConvertAll<string>(Nice) : g.Supports.ConvertAll<string>(Leveled)).ToArray())); if (g.Set > 0 && g.Note.IndexOf("weapon set", StringComparison.Ordinal) < 0) s.How.Add("Only in weapon set " + g.Set); if (g.Note.Length > 0) s.How.Add(Nice(g.Note)); return s;
         }
         /// <summary>The build had the same skill before, only with other supports.</summary>
         public static bool Before(GemPlan g, List<GemPlan> all) { foreach (GemPlan x in all) if (x != g && x.Name == g.Name && x.Level < g.Level) return true; return false; }
+
+        /// <summary>What the build changes in a skill: "Out: Shock. In: Amplification, Soul Drain." Empty when the build didn't have it before.</summary>
+        public static string Swap(GemPlan g, List<GemPlan> all)
+        {
+            GemPlan was = null; foreach (GemPlan x in all) if (x != g && x.Name == g.Name && x.Level < g.Level && (was == null || x.Level >= was.Level)) was = x; if (was == null) return ""; List<string> gone = new List<string>(was.Supports), new_ = new List<string>(); foreach (string x in g.Supports) if (!gone.Remove(x)) new_.Add(x); return Swap(gone, new_);
+        }
+        public static string Swap(List<string> out_, List<string> in_)
+        {
+            string gone = out_.Count > 0 ? "Out: " + Nice(string.Join(", ", out_.ToArray())) + "." : "", r = Join(gone, in_.ConvertAll<string>(Leveled)); return r.Length <= 100 ? r : Join(gone, in_);      // two lines in a pop-up
+        }
+        static string Join(string gone, List<string> come) { return gone + (gone.Length > 0 && come.Count > 0 ? " " : "") + (come.Count > 0 ? "In: " + Nice(string.Join(", ", come.ToArray())) + "." : ""); }
+        /// <summary>The uncut gem that makes a skill of the build, with the lowest level that can. Level 0 when gear or class brings the skill.</summary>
+        public static Cut CutOf(GemPlan g, List<GemPlan> all) { if (all.Exists(delegate(GemPlan x) { return x.Name == g.Name && (x.Note + " " + x.Why).Contains("Comes with "); })) return new Cut(); Game.GemInfo i = Game.Gem(g.Gem) ?? Game.Gem(g.Name); return Game.CutOf(i == null ? g.Name : i.Id); }
+        /// <summary>A support with the level of the uncut support gem that makes it: "Magnified Area II (uncut 3)". "Ailith’s Chimes (buy it)": no uncut gem makes that one.</summary>
+        public static string Leveled(string support) { Game.GemInfo g = Game.Support(support); return Nice(support) + (g == null ? "" : g.Tier > 0 ? " (uncut " + g.Tier + ")" : " (buy it)"); }
 
         static readonly Regex Tail = new Regex(@"^(.+), (\d.*)$");      // "a Heavy Bow, 170 average hit": the number gets a line of its own
         static Step Gear(Wear w, List<Wear> all)

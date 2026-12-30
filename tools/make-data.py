@@ -61,12 +61,22 @@ for k, v in W.items():
 save('areas', areas)
 
 # ---- gems -------------------------------------------------------------------------------------------------------
-S = load(R + 'skill_gems.json'); gems = []
+# The last entry of a support is its category ("Rapid Attacks"): one skill can't hold two of the same. Left out where it is the name without its number.
+# How much level, Strength, Dexterity and Intelligence a gem level needs is the same rule for all gems, it stands in Game.cs. Here it is only checked.
+S = load(R + 'skill_gems.json'); gems = []; LUA = open(P + 'Data/Gems.lua', encoding='utf-8').read(); family = {}; effect = {}
+for m in re.finditer(r'\n\t\["Metadata/Items/Gems?/[^"]+"\] = \{\n(.*?)\n\t\},', LUA, re.S):
+    f = dict(re.findall(r'\t\t(\w+) = "?([^",\n]*)"?,', m[1])); family[f['gameId']] = f.get('gemFamily', ''); effect[f['gameId']] = f.get('grantedEffectId', '')
+NEEDS = [0, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90]; table = {}
+for f in glob.glob(P + 'Data/Skills/*.lua'):
+    for m in re.finditer(r'\nskills\["([^"]+)"\] = \{\n(.*?)\n\}', open(f, encoding='utf-8').read(), re.S): table[m[1]] = [int(x) for _, x in sorted((int(a), int(b)) for a, b in re.findall(r'\n\t\t\[(\d+)\] = \{[^\n]*?levelRequirement = (\d+)', m[2]))][:20]
 for k, v in S.items():
     b = v['base_item']
     if b.get('release_state') not in ('released', None) or not b['display_name'] or 'DNT' in b['display_name']: continue
-    w = v.get('requirement_weights') or {}
-    gems.append([b['display_name'], b['id'], v['gem_type'], v.get('color'), [w.get('strength', 0), w.get('dexterity', 0), w.get('intelligence', 0)], v.get('crafting_level'), 1 if v.get('is_lineage') else 0, v.get('tags') or []])
+    w = v.get('requirement_weights') or {}; name = b['display_name']; fam = family.get(b['id'], '') if v['gem_type'] == 'support' else ''
+    g = [name, b['id'], v['gem_type'], v.get('color'), [w.get('strength', 0), w.get('dexterity', 0), w.get('intelligence', 0)], v.get('crafting_level'), 1 if v.get('is_lineage') else 0, v.get('tags') or []]
+    if fam and fam != re.sub(r' (I{1,3}|IV|V)$', '', name): g.append(fam)
+    if v['gem_type'] != 'support' and v.get('crafting_level') and table.get(effect.get(b['id'], ''), NEEDS) != NEEDS: print('  other levels than in Game.cs:', name, table[effect[b['id']]])
+    gems.append(g)
 save('gems', gems)
 
 # ---- things to wear, by base name -------------------------------------------------------------------------------

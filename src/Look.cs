@@ -15,6 +15,10 @@ namespace BuildGuide
     sealed class Seen
     {
         public string Window = "", Why = ""; public Dictionary<string, string> Worn = new Dictionary<string, string>(); public List<string> Empty = new List<string>(); public List<GemHave> Gems = new List<GemHave>(); public Dictionary<string, double> Stats = new Dictionary<string, double>();      // Worn: slot -> name of the unique. Stats: names of Sheet.All
+        public Dictionary<string, string> Bases = new Dictionary<string, string>(); public List<string> Unsure = new List<string>();      // Bases: slot -> base of a thing that is no unique (normal, magic and rare look the same). Unsure: something lies there, but nobody can say what
+        public List<string> Open = new List<string>();                              // all windows that are open. Window is only the last one of them
+        public List<BagThing> Bag = new List<BagThing>(); public bool BagSeen;      // quest items and uncut gems in the bag. BagSeen: the whole bag was in sight, so what isn't in the list isn't there
+        public int Points = -1, SetPoints = -1;                                     // window "tree": points to spend and weapon set points to spend, -1 when they couldn't be read
     }
 
     /// <summary>
@@ -23,41 +27,52 @@ namespace BuildGuide
     /// tell whether a window is open and exactly where it is. Then each slot is compared with the game's own pictures of all items that fit there.
     /// An item only counts when it looks nearly the same as one picture and clearly less like every other one. Everything else is left out.
     /// </summary>
-    static class Look
+    static partial class Look
     {
         // All places are for a screen 1440 pixels high, x measured from the right edge.
         const double Cell = 70.18;
-        sealed class Slot { public string Name, Group; public double X, Y, Size, Edge; public int W, H; public bool Sockets; public Slot(string n, string g, double x, double y, int w, int h, bool s, double size, double edge) { Name = n; Group = g; X = x; Y = y; W = w; H = h; Sockets = s; Size = size; Edge = edge; } }
-        static readonly Slot[] slots = {      // X, Y: the middle. Edge: how bright the darkest side of the frame around it is
-            new Slot("Helmet", "helmet", 443, 217, 2, 2, true, 1, 50), new Slot("Chest", "chest", 443, 409.5, 2, 3, true, 1, 53), new Slot("Gloves", "gloves", 616, 532, 2, 2, true, 1, 34), new Slot("Boots", "boots", 270.25, 532, 2, 2, true, 1, 35), new Slot("Belt", "belt", 443, 567, 2, 1, false, 1, 45),
-            new Slot("Amulet", "amulet", 305.5, 322, 1, 1, false, 1, 45), new Slot("Ring 1", "ring", 581, 409.5, 1, 1, false, 1, 54), new Slot("Ring 2", "ring", 305.5, 409.5, 1, 1, false, 1, 48), new Slot("Life flask", "flask", 616, 688, 1, 2, false, 1, 18), new Slot("Mana flask", "flask", 270.5, 688, 1, 2, false, 1, 28),
-            new Slot("Charm 1", "charm", 513, 688, 1, 1, false, 1, 20), new Slot("Charm 2", "charm", 443, 688, 1, 1, false, 1, 17), new Slot("Charm 3", "charm", 373, 688, 1, 1, false, 1, 16) };
+        sealed class Slot { public string Name, Group, Beside; public double X, Y, Size; public int W, H; public bool Sockets; public Slot(string n, string g, double x, double y, int w, int h, bool s, double size, string beside = "tblr") { Name = n; Group = g; X = x; Y = y; W = w; H = h; Sockets = s; Size = size; Beside = beside; } }
+        static readonly Slot[] slots = {      // X, Y: the middle. Beside: the sides where its own frame is (top, bottom, left, right), and not the next place
+            new Slot("Helmet", "helmet", 443, 217, 2, 2, true, 1), new Slot("Chest", "chest", 443, 409.5, 2, 3, true, 1), new Slot("Gloves", "gloves", 616, 532, 2, 2, true, 1), new Slot("Boots", "boots", 270.25, 532, 2, 2, true, 1), new Slot("Belt", "belt", 443, 567, 2, 1, false, 1),
+            new Slot("Amulet", "amulet", 305.5, 322, 1, 1, false, 1), new Slot("Ring 1", "ring", 581, 409.5, 1, 1, false, 1), new Slot("Ring 2", "ring", 305.5, 409.5, 1, 1, false, 1), new Slot("Life flask", "flask", 616, 688, 1, 2, false, 1), new Slot("Mana flask", "flask", 270.5, 688, 1, 2, false, 1),
+            new Slot("Charm 1", "charm", 513, 688, 1, 1, false, 1, "tbl"), new Slot("Charm 2", "charm", 443, 688, 1, 1, false, 1, "tb"), new Slot("Charm 3", "charm", 373, 688, 1, 1, false, 1, "tbr") };
         // the weapons of the set in use are large, those of the other set lie beside them at half the size
-        static readonly Slot[] weapons = { new Slot("Weapon", "weapon", 718.5, 304, 2, 4, true, 1, 0), new Slot("Offhand", "weapon", 168, 304, 2, 4, true, 1, 0), new Slot("Weapon", "weapon", 832.5, 234.5, 2, 4, true, 0.5, 0), new Slot("Offhand", "weapon", 55.25, 234.5, 2, 4, true, 0.5, 0) };
+        static readonly Slot[] weapons = { new Slot("Weapon", "weapon", 718.5, 304, 2, 4, true, 1, "tbr"), new Slot("Offhand", "weapon", 168, 304, 2, 4, true, 1, "tbl"), new Slot("Weapon", "weapon", 832.5, 234.5, 2, 4, true, 0.5), new Slot("Offhand", "weapon", 55.25, 234.5, 2, 4, true, 0.5) };
 
         /// <summary>wanted: the uniques the build wears around this level (slot -> names). They only decide how a name is written: every slot is compared with all items of the game, so that a similar one is never taken for the wanted one.</summary>
-        public static Seen Read(Bitmap game, Dictionary<string, List<string>> wanted)
+        public static Seen Read(Bitmap game, Dictionary<string, List<string>> wanted) { return Read(game, wanted, null); }
+        /// <summary>log: takes everything that was measured, as text.</summary>
+        public static Seen Read(Bitmap game, Dictionary<string, List<string>> wanted, StringBuilder log)
         {
-            Seen s = new Seen(); if (game == null || game.Width < 800 || game.Height < 600) { s.Why = "no picture"; return s; } All(game, wanted, s, null); return s;
+            Seen s = new Seen(); if (game == null || game.Width < 800 || game.Height < 600) { s.Why = "no picture"; return s; } lock (Large.One) try { All(game, wanted, s, log, false); } finally { Large.Back(); } return s;
         }
-        static void All(Bitmap game, Dictionary<string, List<string>> wanted, Seen s, StringBuilder log)
+        static void All(Bitmap game, Dictionary<string, List<string>> wanted, Seen s, StringBuilder log, bool orbs)
         {
-            double u = game.Height / 1440.0, dx, dy, lx, ly; int side = Math.Min(game.Width / 2, (int)(890 * u)); View right = new View(game, game.Width - side, 0, game.Width, (int)(1210 * u)), left = new View(game, 0, 0, side, (int)(1170 * u));
-            float least, inv = Store.Fits(right, u, true, "inventory", out dx, out dy, out least), skl = Store.Fits(left, u, false, "skills", out lx, out ly), sheet = skl >= Open ? 0 : Store.Fits(left, u, false, "sheet", out lx, out ly), other = skl >= Open || sheet >= Open ? 0 : Store.Fits(left, u, false, "panel", out lx, out ly); s.Why = "inventory " + inv.ToString("0.00", CultureInfo.InvariantCulture) + " skills " + skl.ToString("0.00", CultureInfo.InvariantCulture) + " character " + sheet.ToString("0.00", CultureInfo.InvariantCulture) + (other >= Open ? " another window on the left" : ""); if (log != null) log.AppendLine(s.Why + " moved " + dx.ToString("0.0", CultureInfo.InvariantCulture) + " " + dy.ToString("0.0", CultureInfo.InvariantCulture));
-            if (skl >= Open) { s.Window = "skills"; Skills(left, u, s, log); } if (sheet >= Open) { s.Window = "sheet"; Numbers(left, u, s, log); } if (inv >= Open) { s.Window = "inventory"; Worn(right, u, dx, dy, least < Open, wanted, s, log); Gold(right, u, dx, dy, s, log); }
-            if (s.Window.Length > 0 || log != null) { if (skl < Open && sheet < Open && other < Open) Orbs(left, u, true, s, log); if (inv < Open && s.Window != "sheet") Orbs(right, u, false, s, log); }
+            Things.Load(); double u = game.Height / 1440.0, dx, dy, lx, ly; int side = Math.Min(game.Width / 2, (int)(890 * u)); View right = new View(game, game.Width - side, 0, game.Width, (int)(1210 * u)), left = new View(game, 0, 0, side, (int)(1170 * u));
+            float inv = Store.Fits(right, u, true, "inventory", out dx, out dy), skl = Store.Fits(left, u, false, "skills", out lx, out ly), sheet = skl >= Open ? 0 : Store.Fits(left, u, false, "sheet", out lx, out ly), other = skl >= Open || sheet >= Open ? 0 : Store.Fits(left, u, false, "panel", out lx, out ly); s.Why = "inventory " + inv.ToString("0.00", CultureInfo.InvariantCulture) + " skills " + skl.ToString("0.00", CultureInfo.InvariantCulture) + " character " + sheet.ToString("0.00", CultureInfo.InvariantCulture) + (other >= Open ? " another window on the left" : ""); if (log != null) log.AppendLine(s.Why + " moved " + dx.ToString("0.0", CultureInfo.InvariantCulture) + " " + dy.ToString("0.0", CultureInfo.InvariantCulture));
+            if (skl < Open && sheet < Open && inv < Open && Tree(game, u, s, log)) { s.Open.Add("tree"); return; }      // the passive tree covers the whole screen
+            if (skl >= Open) { s.Window = "skills"; s.Open.Add("skills"); Alone(s, delegate { Skills(left, u, s, log); }); } if (sheet >= Open) { s.Window = "sheet"; s.Open.Add("sheet"); Alone(s, delegate { Numbers(left, u, s, log); }); } if (inv >= Open) { s.Window = "inventory"; s.Open.Add("inventory"); double mx = dx, my = dy; moved = new double[] { dx / u, dy / u }; Alone(s, delegate { Worn(right, u, mx, my, wanted, s, log); }); Alone(s, delegate { Bag(right, u, mx, my, s, log); }); Alone(s, delegate { Gold(right, u, mx, my, s, log); }); }
+            if (s.Window.Length > 0 || orbs) { if (skl < Open && sheet < Open && other < Open) Alone(s, delegate { Orbs(left, u, true, s, log); }); if (inv < Open && s.Window != "sheet") Alone(s, delegate { Orbs(right, u, false, s, log); }); }
         }
+        /// <summary>One part that fails must not take the others with it. What went wrong stands in Why, and that goes into the diary.</summary>
+        static void Alone(Seen s, Action part) { try { part(); } catch (Exception e) { s.Why += " ERROR " + e.GetType().Name + ": " + e.Message; } }
         const float Open = 0.85f;
 
         // ---- the inventory ---------------------------------------------------------------------------------------------
 
-        /// <summary>covered: something lies over a part of the window, a tooltip most of the time. Then a dark place says nothing.</summary>
-        static void Worn(View v, double u, double dx, double dy, bool covered, Dictionary<string, List<string>> wanted, Seen s, StringBuilder log)
+        static double[] moved = { 0, 0 };      // how far the window lay beside its usual place in the last picture, on a screen 1440 high
+        /// <summary>Which place for worn things lies under this point of the game's window, "" when none. The large weapon places are Weapon and Offhand, the small ones beside them Weapon set 2 and Offhand set 2.</summary>
+        public static string SlotAt(double x, double y, int width, int height)
         {
-            List<float> gains = new List<float>(); foreach (Slot t in slots) { Match m = One(v, u, dx, dy, t, t.Name, 0, covered, wanted, s, log); if (Sure(m)) gains.Add(m.Gain); }
+            double u = height / 1440.0, a = (width - x) / u + moved[0], b = y / u - moved[1]; Slot[][] all = { slots, weapons }; foreach (Slot[] l in all) foreach (Slot t in l) if (Math.Abs(a - t.X) <= t.W * Cell * t.Size / 2 && Math.Abs(b - t.Y) <= t.H * Cell * t.Size / 2) return t.Size == 1 ? t.Name : t.Name + " set 2"; return "";
+        }
+
+        static void Worn(View v, double u, double dx, double dy, Dictionary<string, List<string>> wanted, Seen s, StringBuilder log)
+        {
+            List<float> gains = new List<float>(); foreach (Slot t in slots) { Match m = One(v, u, dx, dy, t, t.Name, 0, wanted, s, log); if (Sure(m)) gains.Add(m.Gain); }
             gains.Sort(); float light = gains.Count < 3 ? 1 : gains[gains.Count / 2];      // how bright the pictures are on this screen
             int set = Set(v, u, dx, dy); if (log != null) log.AppendLine("weapon set " + set + ", light " + light.ToString("0.00", CultureInfo.InvariantCulture)); if (set == 0) return;
-            foreach (Slot t in weapons) { bool first = (set == 1) == (t.Size == 1); One(v, u, dx, dy, t, first ? t.Name : t.Name == "Weapon" ? "Weapon set 2" : "Offhand set 2", light, covered, wanted, s, log); }
+            foreach (Slot t in weapons) { bool first = (set == 1) == (t.Size == 1); One(v, u, dx, dy, t, first ? t.Name : t.Name == "Weapon" ? "Weapon set 2" : "Offhand set 2", light, wanted, s, log); }
         }
 
         /// <summary>Which weapon set is in use: its number on the small tab above the weapon is lit. 0: not sure.</summary>
@@ -72,9 +87,10 @@ namespace BuildGuide
         }
 
         /// <summary>light: how bright the pictures are, for the weapons. A two-handed weapon also shows in the other hand, but only as a faint shadow (0.43 of the normal brightness).</summary>
-        static Match One(View v, double u, double dx, double dy, Slot t, string name, float light, bool covered, Dictionary<string, List<string>> wanted, Seen s, StringBuilder log)
+        static Match One(View v, double u, double dx, double dy, Slot t, string name, float light, Dictionary<string, List<string>> wanted, Seen s, StringBuilder log)
         {
             Store.Group g = Store.Pictures(t.Group); const int S = Store.Size; double k = Cell * u * t.Size, x0 = v.Right - t.X * u + dx - t.W * k / 2, y0 = t.Y * u + dy - t.H * k / 2; int w = t.W * S, h = t.H * S; if (g == null || x0 < v.X0 - 1 || y0 < 0 || y0 + t.H * k > v.Y1) return new Match();
+            if (v.Unseen(x0 - 9 * u, y0 - 9 * u, t.W * k + 18 * u, t.H * k + 18 * u)) { if (log != null) log.AppendLine(name + ": not seen"); return new Match(); }
             float[] p = v.Cut(x0, y0, t.W * k, t.H * k, w, h); bool[] skip = null; string rings = "";
             if (t.Sockets) skip = Rings(v.Cut(x0, y0, t.W * k, t.H * k, w * 2, h * 2), t.W, t.H, ref rings);
             // first all pictures at half the size, then the best of them exactly
@@ -85,7 +101,8 @@ namespace BuildGuide
                 Array.Sort(few, delegate(int a, int b) { return all[b].CompareTo(all[a]); }); Array.Resize(ref few, Math.Min(12, few.Length));
                 for (int i = 0; i < 9; i++) if (i != 4) { Match n = Best(v.Cut(x0 + (i % 3 - 1) * 0.8 * u, y0 + (i / 3 - 1) * 0.8 * u, t.W * k, t.H * k, w, h), skip, g.Pixels, g, w * h, few, null); if (n.Score > m.Score) m = n; }
             }
-            bool sure = Sure(m) && (light == 0 || m.Gain > 0.7f * light), empty = !sure && !covered && t.Edge > 0 && m.Gain < 0.5f && Dark(p, w, h) && Side(v, u, x0, y0, t.W * k, t.H * k) >= t.Edge * 0.8; if (log != null) log.AppendLine(name + ": " + (empty ? "empty" : m + rings + (sure ? g.Unique[m.At] ? " UNIQUE" : " ok" : " ?"))); if (empty) s.Empty.Add(name); if (sure && g.Unique[m.At]) s.Worn[name] = Written(g.Names[m.At], wanted); return m;
+            bool hand = t.Group == "weapon", sure = Sure(m) && (light == 0 || m.Gain > 0.7f * light), open = !sure && t.Size == 1 && Things.Free(v, u, x0, y0, t.W * k, t.H * k, hand ? slots.Length + Array.IndexOf(weapons, t) : Array.IndexOf(slots, t), t.Beside), empty = open && m.Gain < 0.5f && Dark(p, w, h) && (!hand || Things.NoWeapon(p)), thing = open && !empty && Shines(p, light == 0 ? 1 : Math.Max(1, light));
+            if (log != null) log.AppendLine(name + ": " + (empty ? "empty" : m + rings + (sure ? g.Unique[m.At] ? " UNIQUE" : " ok" : thing ? " ? something" : " ?"))); if (empty) s.Empty.Add(name); if (thing) s.Unsure.Add(name); if (sure) { if (g.Unique[m.At]) s.Worn[name] = Written(g.Names[m.At], wanted); else s.Bases[name] = g.Names[m.At]; } return m;
         }
         /// <summary>Measured on real pictures: right ones 0.90 to 0.99 (the small ones from 0.86), the next best at most 0.86, items the program has no picture of at most 0.70.</summary>
         static bool Sure(Match m) { float ahead = m.Score - m.Next; return (m.Score >= 0.89f && ahead >= 0.05f || m.Score >= 0.82f && ahead >= 0.12f) && m.Gain >= 0.5f && m.Gain <= 2; }
@@ -93,8 +110,8 @@ namespace BuildGuide
         /// <summary>An empty slot is dark all over, with only a faint outline of what belongs there. Every item has brighter parts, and so has the shadow of a two-handed weapon in the other hand.</summary>
         static bool Dark(float[] p, int w, int h) { int bright = 0; double sum = 0; for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++) { int i = (y * w + x) * 3; float v = Math.Max(p[i], Math.Max(p[i + 1], p[i + 2])); sum += v; if (v > 48) bright++; } return bright * 200 <= w * h && sum < 34.0 * w * h; }
 
-        /// <summary>The average brightness of the darkest side of the frame around a slot. Under a tooltip at least one side is nearly black.</summary>
-        static double Side(View v, double u, double x, double y, double w, double h) { double a = 3 * u, b = 6 * u; return Math.Min(Math.Min(v.High(x, y - a - b, w, b), v.High(x, y + h + a, w, b)), Math.Min(v.High(x - a - b, y, b, h), v.High(x + w + a, y, b, h))); }
+        /// <summary>Something real lies there: a part of it is bright. The shadow of a two-handed weapon isn't, and neither is the mark on a place for a charm that is still closed.</summary>
+        static bool Shines(float[] p, float light) { int bright = 0; for (int i = 0; i < p.Length; i += 3) if (Math.Max(p[i], Math.Max(p[i + 1], p[i + 2])) > 130 * light) bright++; return bright * 400 >= p.Length / 3; }
 
         static string Written(string name, Dictionary<string, List<string>> wanted) { string n = name.Replace('\'', '’'); if (wanted != null) foreach (List<string> l in wanted.Values) foreach (string x in l) if (x.Replace('\'', '’') == n) return x; return n; }
 
@@ -138,7 +155,8 @@ namespace BuildGuide
         /// Keeps the parts of a picture that Read looks at as png files, so that a wrong or missed find can be looked into later: the window on the right, the window on the left.
         /// Where no window of the game is, there could be the chat or names of other players, so then it's only the upper edge of the screen. The oldest go when there are more than 30.
         /// </summary>
-        public static void Study(Bitmap game, string folder)
+        public static void Study(Bitmap game, string folder) { lock (Large.One) try { Keep(game, folder); } finally { Large.Back(); } }
+        static void Keep(Bitmap game, string folder)
         {
             Directory.CreateDirectory(folder); double u = game.Height / 1440.0, dx, dy; int side = Math.Min(game.Width / 2, (int)(890 * u)); string time = Path.Combine(folder, DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss", CultureInfo.InvariantCulture)); View left = new View(game, 0, 0, side, (int)(1170 * u));
             bool inventory = Store.Fits(new View(game, game.Width - side, 0, game.Width, (int)(1210 * u)), u, true, "inventory", out dx, out dy) >= Open, skills = Store.Fits(left, u, false, "skills", out dx, out dy) >= Open, window = skills || Store.Fits(left, u, false, "panel", out dx, out dy) >= Open;
@@ -150,16 +168,16 @@ namespace BuildGuide
         /// <summary>For tests: everything that was measured, as text.</summary>
         public static string Explain(Bitmap game)
         {
-            StringBuilder b = new StringBuilder(); if (game.Width >= 800 && game.Height >= 600) All(game, null, new Seen(), b); return b.ToString();
+            StringBuilder b = new StringBuilder(); if (game.Width >= 800 && game.Height >= 600) lock (Large.One) try { All(game, null, new Seen(), b, true); } finally { Large.Back(); } return b.ToString();
         }
 
         // ---- numbers and words -----------------------------------------------------------------------------------------
 
-        /// <summary>Brightness of a part of the picture, pixel by pixel.</summary>
+        /// <summary>Brightness of a part of the picture, pixel by pixel. white: how white it is, so that white letters stand out from a coloured picture.</summary>
         sealed class Plane
         {
             public readonly int X0, Y0, W, H; public readonly byte[] P;
-            public Plane(View v, double x0, double y0, double x1, double y1) { X0 = Math.Max(v.X0, (int)x0); Y0 = Math.Max(v.Y0, (int)y0); W = Math.Max(0, Math.Min(v.X1, (int)x1) - X0); H = Math.Max(0, Math.Min(v.Y1, (int)y1) - Y0); P = new byte[W * H]; for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) P[y * W + x] = v.Bright(X0 + x, Y0 + y); }
+            public Plane(View v, double x0, double y0, double x1, double y1, bool white = false) { X0 = Math.Max(v.X0, (int)x0); Y0 = Math.Max(v.Y0, (int)y0); W = Math.Max(0, Math.Min(v.X1, (int)x1) - X0); H = Math.Max(0, Math.Min(v.Y1, (int)y1) - Y0); P = Large.Take(W * H); for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) P[y * W + x] = white ? v.Pale(X0 + x, Y0 + y) : v.Bright(X0 + x, Y0 + y); }
             public int At(int x, int y) { x -= X0; y -= Y0; return x < 0 || y < 0 || x >= W || y >= H ? 0 : P[y * W + x]; }
         }
 
@@ -290,81 +308,6 @@ namespace BuildGuide
             }
         }
 
-        // ---- the skills window -----------------------------------------------------------------------------------------
-
-        /// <summary>
-        /// Every skill has a line with its name and "Level: 17". Only the lines on the screen are read, the list may go on below. The names are compared with all skills of the game.
-        /// A level in blue is raised by gear, then the gem's own level isn't known.
-        /// </summary>
-        static void Skills(View v, double u, Seen s, StringBuilder log)
-        {
-            Print f = Store.Caps; Plane p = new Plane(v, 200 * u, 215 * u, 600 * u, 1140 * u); int size = 0, pen = 0, found = 0; int[] like = null;      // size, pen: once a line is found, the others look the same. like: size, base line and pen of the name before
-            for (int y = (int)(236 * u); y <= 1128 * u; y++)
-            {
-                float best = 0; int[] row = null; for (int em = size > 0 ? size : (int)(18 * u); em <= (size > 0 ? size : Math.Ceiling(28 * u)); em++) for (int x = size > 0 ? pen - 1 : (int)(464 * u); x <= (size > 0 ? pen + 1 : 492 * u); x++) if (f.Fit(p, 'L', em, x, y) > 0.65f) { double q = x; float w = f.Word(p, "Level:", em, ref q, y, 0.4f); if (w > best) { best = w; row = new int[] { em, y, x, (int)Math.Round(q) }; } }
-                if (best < 0.7f) continue; for (int i = 0; i < 45; i++) { int em = row[0] + i / 15 - 1, x = pen > 0 ? pen + i / 3 % 5 - 2 : row[2] + i / 3 % 5 - 2; int z = y + i % 3; if (f.Fit(p, 'L', em, x, z) < 0.6f) continue; double q = x; float w = f.Word(p, "Level:", em, ref q, z, 0.4f); if (w > best) { best = w; row = new int[] { em, z, x, (int)Math.Round(q) }; } }
-                if (best < 0.76f) continue; if (best > 0.82f) { size = row[0]; pen = row[2]; } found++; y = row[1] + (int)(30 * u);
-                float mean, worst, lead, doubt; string name = Name(f, p, u, row[0], row[1], row[2], ref like, out mean, out worst, out lead, out doubt); bool blue; int level = Level(f, p, v, u, row, out blue); bool sure = name.Length > 0 && mean >= 0.78f && worst >= 0.45f && lead >= 0.3f && doubt <= 0.25f;      // doubt: right names have at most 0.17, words that only look like a name 0.37 and more
-                if (log != null) log.AppendLine("skill: " + (name.Length > 0 ? name : "?") + " mean " + mean.ToString("0.00", CultureInfo.InvariantCulture) + " worst " + worst.ToString("0.00", CultureInfo.InvariantCulture) + " lead " + lead.ToString("0.00", CultureInfo.InvariantCulture) + " doubt " + doubt.ToString("0.00", CultureInfo.InvariantCulture) + ", level " + level + (blue ? " raised by gear" : "") + ", line " + row[1] + " size " + row[0] + (sure ? " ok" : " ?"));
-                if (!sure || s.Gems.Exists(delegate(GemHave g) { return g.Name == name; })) continue; GemHave h = new GemHave(); h.Name = name; h.Level = blue ? 0 : level; h.From = Sources.Screen; h.At = DateTime.Now; s.Gems.Add(h);
-            }
-            if (log != null) log.AppendLine(found + " skills on the screen");
-        }
-
-        /// <summary>
-        /// The name at the start of a line. A long one is broken at a space: then its first line stands above the usual place and its second one 7/8 of the size below that, and both must fit.
-        /// like: where a name on one line stands, from the line of its level, as the names before have shown. lead: how much better it fits than every other name, all signs added up (Charged Slash and Charged Staff: 0.6).
-        /// </summary>
-        static string Name(Print f, Plane p, double u, int em, int line, int label, ref int[] like, out float mean, out float worst, out float lead, out float doubt)
-        {
-            for (int again = like == null ? 2 : 0; ; again++)      // 0: like the names before, 1: the same with two lines, 2 and 3: wherever it could be
-            {
-                // where the first letter stands best tells size and base line
-                List<KeyValuePair<float, int[]>> l = new List<KeyValuePair<float, int[]>>(); mean = worst = lead = doubt = 0; bool same = again < 2, two = again % 2 == 1;
-                for (int e = same ? like[0] : em - 2; e <= (same ? like[0] : em + 2); e++)
-                {
-                    int from = same ? like[1] - 1 : -(int)Math.Ceiling(8 * u), to = same ? like[1] + 1 : 2; if (two) { from = (int)Math.Round((same ? like[1] + 1 : -2.5 * u) - e * 0.4375) - (same ? 2 : 3); to = from + (same ? 4 : 6); }
-                    for (int y = line + from; y <= line + to; y++) for (int x = same ? like[2] - 1 : (int)(214 * u); x <= (same ? like[2] + 1 : 232 * u); x++) for (char c = 'A'; c <= 'Z'; c++) { float q = f.Fit(p, c, e, x, y); if (q > 0.65f) l.Add(new KeyValuePair<float, int[]>(q, new int[] { e, y, x, c })); }
-                }
-                l.Sort(delegate(KeyValuePair<float, int[]> a, KeyValuePair<float, int[]> b) { return b.Key.CompareTo(a.Key); }); string best = ""; double most = 0, second = 0, end = label - 0.2 * em; Dictionary<string, double> all = new Dictionary<string, double>(); int[] at = null;
-                for (int i = 0; i < l.Count && i < 24; i++) foreach (string name in Store.Skills)
-                {
-                    int[] q = l[i].Value; if (name[0] != q[3]) continue;
-                    for (int cut = two ? name.IndexOf(' ') : name.Length; cut > 0; cut = two ? name.IndexOf(' ', cut + 1) : 0)
-                    {
-                        // the game breaks a name only when it must, and as late as it can: 235 pixels still fit into one line, 250 never do
-                        if (two) { int next = name.IndexOf(' ', cut + 1); if (f.Long(next < 0 ? name : name.Substring(0, next), q[0]) < 234 * u || f.Long(name.Substring(0, cut), q[0]) > 250 * u) continue; }
-                        double x = q[2]; float w; float m = f.Word(p, name.Substring(0, cut), q[0], ref x, q[1], 0.35f, out w); if (m < 0.6f) continue; int n = Signs(name, 0, cut), x3 = 0, y3 = 0; double sum = (m - 0.5) * n; bool more = false;
-                        if (two)
-                        {
-                            float m2 = 0, w2 = 0; double x2 = 0; for (int k = -4; k < 5; k++) { int y = q[1] + (int)Math.Round(q[0] * 0.875) + k / 3; double z = q[2] + k % 3; float a, b = f.Word(p, name.Substring(cut + 1), q[0], ref z, y, 0.35f, out a); if (b > m2) { m2 = b; w2 = a; x2 = z; x3 = q[2] + k % 3; y3 = y; } }
-                            if (m2 < 0.6f) continue; sum += (m2 - 0.5) * Signs(name, cut, name.Length); m = Math.Min(m, m2); w = Math.Min(w, w2); more = f.GoesOn(p, q[0], q[2], x2, y3, end);
-                        }
-                        double was; if (!all.TryGetValue(name, out was) || sum > was) all[name] = sum; if (sum > most && !more && !f.GoesOn(p, q[0], q[2], x, q[1], end)) { most = sum; best = name; mean = m; worst = w; at = new int[] { q[0], q[1], q[2], cut, x3, y3 }; }
-                    }
-                }
-                if (again < 3 && (best.Length == 0 || mean < (same ? 0.8f : 0.78f))) continue; if (best.Length > 0 && mean >= 0.8f) like = new int[] { at[0], at[1] - line + (two ? (int)Math.Round(at[0] * 0.4375) - 1 : 0), at[2] };
-                foreach (KeyValuePair<string, double> k in all) if (k.Key != best && !best.StartsWith(k.Key, StringComparison.Ordinal)) second = Math.Max(second, k.Value); lead = (float)(most - second);
-                if (best.Length > 0) { doubt = f.Doubt(p, best.Substring(0, at[3]), at[0], at[2], at[1]); if (two) doubt = Math.Max(doubt, f.Doubt(p, best.Substring(at[3] + 1), at[0], at[4], at[5])); } return best;
-            }
-        }
-        static int Signs(string s, int from, int to) { int n = 0; for (int i = from; i < to; i++) if (s[i] != ' ' && s[i] != '\'') n++; return n; }
-
-        /// <summary>The one to three digits behind "Level:", 0 when not sure. blue: raised by gear.</summary>
-        static int Level(Print f, Plane p, View v, double u, int[] row, out bool blue)
-        {
-            blue = false; List<KeyValuePair<float, int[]>> l = new List<KeyValuePair<float, int[]>>(); int near = (int)Math.Round(row[3] + f.Step(' ', row[0])); string best = ""; double most = 0; float sure = 0, ahead = 0; int x0 = 0, x1 = 0, line = 0, size = 0; bool whole = false;
-            for (int e = row[0] - 1; e <= row[0] + 2; e++) for (int y = row[1] - 2; y <= row[1] + 2; y++) for (int x = near - 6; x <= near + 8; x++) { float q = 0; for (char c = '0'; c <= '9'; c++) q = Math.Max(q, f.Fit(p, c, e, x, y)); if (q > 0.65f) l.Add(new KeyValuePair<float, int[]>(q, new int[] { e, y, x })); }
-            l.Sort(delegate(KeyValuePair<float, int[]> a, KeyValuePair<float, int[]> b) { return b.Key.CompareTo(a.Key); });
-            for (int i = 0; i < l.Count && i < 24; i++)
-            {
-                int[] q = l[i].Value; double pen = q[2], sum = 0; string text = ""; float worst = 1, lead = 1;
-                for (int k = 0; k < 3; k++) { float one = 0, two = 0; char which = ' '; double at = pen; for (char c = '0'; c <= '9'; c++) { double a; float z = f.Near(p, c, q[0], pen, q[1], out a); if (z > one) { two = one; one = z; which = c; at = a; } else if (z > two) two = z; } if (one < 0.55f) break; text += which; sum += one; worst = Math.Min(worst, one); lead = Math.Min(lead, one - two); pen = at + f.Step(which, q[0]); }
-                double w = text.Length == 0 ? 0 : sum / text.Length * Math.Pow(text.Length, 0.4); if (w > most) { most = w; best = text; sure = worst; ahead = lead; x0 = q[2]; x1 = (int)pen; line = q[1]; size = q[0]; whole = !f.GoesOn(p, size, x0, pen, line, 584 * u); }
-            }
-            float[] ink = v.Ink(x0, line - (int)(size * 0.45), x1, line); blue = ink[0] > ink[2] * 1.25f; int n; return whole && sure >= 0.66f && ahead >= (size < 19 ? 0.24f : 0.16f) && int.TryParse(best, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n >= 1 && n <= 60 ? n : 0;
-        }
-
         // ---- the character window --------------------------------------------------------------------------------------
 
         /// <summary>
@@ -441,22 +384,39 @@ namespace BuildGuide
 
         // ---- pixels ----------------------------------------------------------------------------------------------------
 
+        /// <summary>The large buffers of one picture serve again for the next one: new ones each time would pile up to a hundred megabytes before anybody cleans up. Only one picture is read at a time, and at its end they are all free again.</summary>
+        static class Large
+        {
+            public static readonly object One = new object(); static readonly List<byte[]> free = new List<byte[]>(), used = new List<byte[]>();
+            public static byte[] Take(int size) { if (size < 60000) return new byte[size]; int i = free.FindIndex(delegate(byte[] x) { return x.Length == size; }); byte[] b = i < 0 ? new byte[size] : free[i]; if (i >= 0) free.RemoveAt(i); used.Add(b); return b; }
+            public static void Back() { free.InsertRange(0, used); used.Clear(); if (free.Count > 8) free.RemoveRange(8, free.Count - 8); }
+            public static void Drop() { lock (One) free.Clear(); }
+        }
+        /// <summary>Nothing will be read for a while: lets the large buffers go.</summary>
+        public static void Rest() { Large.Drop(); }
+
         /// <summary>A part of the picture, with quick averages over any area, also between pixels. Places are those of the whole picture.</summary>
         sealed class View
         {
             public readonly int X0, Y0, X1, Y1, Right; readonly int w, h, stride; readonly byte[] d;
-            public View(Bitmap b, int x0, int y0, int x1, int y1)
+            public unsafe View(Bitmap b, int x0, int y0, int x1, int y1)
             {
                 X0 = Math.Max(0, x0); Y0 = Math.Max(0, y0); X1 = Math.Min(b.Width, x1); Y1 = Math.Min(b.Height, y1); Right = b.Width; w = X1 - X0; h = Y1 - Y0;
-                BitmapData l = b.LockBits(new Rectangle(X0, Y0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb); try { stride = Math.Abs(l.Stride); d = new byte[stride * h]; for (int y = 0; y < h; y++) Marshal.Copy(new IntPtr(l.Scan0.ToInt64() + (long)y * l.Stride), d, y * stride, w * 3); } finally { b.UnlockBits(l); }
+                stride = w * 3; d = Large.Take(stride * h); bool four = b.PixelFormat == PixelFormat.Format32bppRgb; BitmapData l = b.LockBits(four ? new Rectangle(0, 0, b.Width, b.Height) : new Rectangle(X0, Y0, w, h), ImageLockMode.ReadOnly, four ? b.PixelFormat : PixelFormat.Format24bppRgb);      // four: our own pictures. Read as they are, without another copy in between
+                try { fixed (byte* to = d) for (int y = 0; y < h; y++) { byte* p = (byte*)l.Scan0 + (four ? (long)(Y0 + y) * l.Stride + X0 * 4L : (long)y * l.Stride), q = to + y * stride; if (four) for (int x = 0; x < w; x++, p += 4, q += 3) { q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; } else Marshal.Copy(new IntPtr(p), d, y * stride, stride); } } finally { b.UnlockBits(l); }
             }
             public byte Bright(int x, int y) { int i = (y - Y0) * stride + (x - X0) * 3; return Math.Max(d[i], Math.Max(d[i + 1], d[i + 2])); }
+            public byte Pale(int x, int y) { int i = (y - Y0) * stride + (x - X0) * 3; return Math.Min(d[i], Math.Min(d[i + 1], d[i + 2])); }
             /// <summary>Average colour of the brightest third of an area: that of the text in it.</summary>
             public float[] Ink(int x0, int y0, int x1, int y1)
             {
                 List<int> l = new List<int>(); for (int y = Math.Max(Y0, y0); y < Math.Min(Y1, y1); y++) for (int x = Math.Max(X0, x0); x < Math.Min(X1, x1); x++) l.Add(Bright(x, y)); float[] o = new float[3]; if (l.Count == 0) return o; l.Sort(); int least = l[l.Count * 2 / 3], n = 0;
                 for (int y = Math.Max(Y0, y0); y < Math.Min(Y1, y1); y++) for (int x = Math.Max(X0, x0); x < Math.Min(X1, x1); x++) if (Bright(x, y) >= least) { int i = (y - Y0) * stride + (x - X0) * 3; n++; for (int c = 0; c < 3; c++) o[c] += d[i + c]; } for (int c = 0; c < 3; c++) o[c] /= n; return o;
             }
+            /// <summary>One of our own windows lay over it, or this part of the screen wasn't taken: then it is painted in pure magenta, and nobody knows what is there.</summary>
+            public bool Unseen(double x, double y, double a, double b) { int n = 0; for (int j = Math.Max(Y0, (int)y); j < Math.Min(Y1, y + b); j++) for (int i = Math.Max(X0, (int)x); i < Math.Min(X1, x + a); i++) { int q = (j - Y0) * stride + (i - X0) * 3; if (d[q] == 255 && d[q + 1] == 0 && d[q + 2] == 255 && ++n > 3) return true; } return false; }
+            /// <summary>At least one pixel in seventy shows the colour behind a thing: a shield can hide nearly all of a cell.</summary>
+            public bool Tinted(double x, double y, double a, double b) { int n = 0, all = 0; for (int j = Math.Max(Y0, (int)y + 1); j < Math.Min(Y1, y + b - 1); j++) for (int i = Math.Max(X0, (int)x + 1); i < Math.Min(X1, x + a - 1); i++) { int q = (j - Y0) * stride + (i - X0) * 3; all++; if (Tint(d[q], d[q + 1], d[q + 2])) n++; } return n * 70 > all; }
             /// <summary>Average of the brightest colour of each pixel in an area.</summary>
             public double High(double x, double y, double a, double b) { double sum = 0; int n = 0; for (int j = Math.Max(Y0, (int)Math.Round(y)); j < Math.Min(Y1, (int)Math.Round(y + b)); j++) for (int i = Math.Max(X0, (int)Math.Round(x)); i < Math.Min(X1, (int)Math.Round(x + a)); i++) { sum += Bright(i, j); n++; } return n == 0 ? 0 : sum / n; }
             /// <summary>Average brightness (0 to 255) of an area.</summary>
@@ -490,7 +450,7 @@ namespace BuildGuide
         static class Store
         {
             public const int Size = 16;      // pixels of one inventory cell in the pictures
-            public sealed class Group { public string Name; public int W, H; public string[] Names; public bool[] Unique; public byte[] Pixels, Small; public bool Alike(int a, int b) { return Names[a] == Names[b]; } }
+            public class Group { public string Name; public int W, H; public string[] Names; public bool[] Unique; public byte[] Pixels, Small; public bool Alike(int a, int b) { return Names[a] == Names[b]; } }
             sealed class Mark { public string Name; public bool Right, Must; public int X, Y, Nx, Ny, Cell; public byte[] Light; }
             static readonly object gate = new object(); static Dictionary<string, Group> groups; static readonly List<Mark> marks = new List<Mark>(); static float[] ring; static int[] ringAt; static int ringSize; static Print regular, caps;      // the metal ring around a socket, at twice the size; ringAt: the pixels that belong to it
 
@@ -499,7 +459,7 @@ namespace BuildGuide
                 lock (gate)
                 {
                     if (groups != null) return; Dictionary<string, Group> all = new Dictionary<string, Group>();
-                    using (Stream s = Packed()) using (GZipStream z = new GZipStream(s, CompressionMode.Decompress)) using (BinaryReader r = new BinaryReader(z, Encoding.UTF8))
+                    using (Stream s = Packed("look.gz")) using (GZipStream z = new GZipStream(s, CompressionMode.Decompress)) using (BinaryReader r = new BinaryReader(z, Encoding.UTF8))
                     {
                         if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "LOOK" || r.ReadByte() != 1 || r.ReadByte() != Size) throw new InvalidDataException("look.gz");
                         for (int n = r.ReadByte(); n > 0; n--)
@@ -521,14 +481,14 @@ namespace BuildGuide
             public static string[] Skills { get { if (skills == null) { HashSet<string> d = new HashSet<string>(); foreach (object o in Json.List(Json.Parse(Game.Text("gems")))) { List<object> g = Json.List(o); string n = g[0] as string; if ((string)g[2] != "support" && n != null && n.Length > 0 && n.IndexOf('{') < 0) d.Add(n); } string[] a = new string[d.Count]; d.CopyTo(a); skills = a; } return skills; } }
             public static Print Regular { get { Load(); return regular; } }
             public static Print Caps { get { Load(); return caps; } }
-            static Stream Packed() { Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("look.gz"); return s ?? File.OpenRead(Path.Combine(Environment.GetEnvironmentVariable("BUILDGUIDE_DATA") ?? "data", "look.gz")); }
-            static string Text(BinaryReader r) { return Encoding.UTF8.GetString(r.ReadBytes(r.ReadByte())); }
-            static byte[] Tiles(Bitmap b, int w, int h, int across, int count)
+            public static Stream Packed(string name) { Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name); return s ?? File.OpenRead(Path.Combine(Environment.GetEnvironmentVariable("BUILDGUIDE_DATA") ?? "data", name)); }
+            static string Text(BinaryReader r) { return r.ReadString(); }
+            public static byte[] Tiles(Bitmap b, int w, int h, int across, int count)
             {
                 BitmapData l = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb); byte[] o = new byte[count * w * h * 3];
                 try { for (int i = 0; i < count; i++) for (int y = 0; y < h; y++) Marshal.Copy(new IntPtr(l.Scan0.ToInt64() + (long)(i / across * h + y) * l.Stride + i % across * w * 3), o, (i * h + y) * w * 3, w * 3); } finally { b.UnlockBits(l); } return o;
             }
-            static byte[] Halves(byte[] p, int w, int h, int count)
+            public static byte[] Halves(byte[] p, int w, int h, int count)
             {
                 byte[] o = new byte[p.Length / 4]; int at = 0, line = w * 3; for (int i = 0; i < count; i++) for (int y = 0; y < h; y += 2) for (int x = 0; x < w; x += 2) { int q = ((i * h + y) * w + x) * 3; for (int c = 0; c < 3; c++) o[at++] = (byte)((p[q + c] + p[q + c + 3] + p[q + c + line] + p[q + c + line + 3] + 2) / 4); }
                 return o;
@@ -538,18 +498,16 @@ namespace BuildGuide
             public static Group Pictures(string name) { Load(); Group g; return groups.TryGetValue(name, out g) ? g : null; }
 
             /// <summary>How well a window's ornaments fit, 1 = the same. Two of them must be there, so a tooltip over one of them does no harm. The word in the title always must be, other windows have the same frame. dx, dy: how far the window lies beside its normal place.</summary>
-            public static float Fits(View v, double u, bool right, string window, out double dx, out double dy) { float least; return Fits(v, u, right, window, out dx, out dy, out least); }
-            /// <summary>least: how well the worst one fits. Low when something lies over a part of the window.</summary>
-            public static float Fits(View v, double u, bool right, string window, out double dx, out double dy, out float least)
+            public static float Fits(View v, double u, bool right, string window, out double dx, out double dy)
             {
-                Load(); dx = dy = 0; least = 0; List<float> fit = new List<float>(); List<double> mx = new List<double>(), my = new List<double>();
+                Load(); dx = dy = 0; List<float> fit = new List<float>(); List<double> mx = new List<double>(), my = new List<double>();
                 foreach (Mark k in marks) if (k.Name == window && k.Right == right)
                 {
                     float best = One(v, u, k, 0, 0); double bx = 0, by = 0;
                     if (best > 0.4f && best < 0.985f) for (double step = 2; step > 0.3; step /= 2) for (bool on = best < 0.999f; on; ) { on = false; double cx = bx, cy = by; for (int i = 0; i < 9; i++) { double x = cx + (i % 3 - 1) * step, y = cy + (i / 3 - 1) * step; if (i == 4 || Math.Abs(x) > 12 || Math.Abs(y) > 12) continue; float f = One(v, u, k, x, y); if (f > best + 0.0005f) { best = f; bx = x; by = y; on = true; } } }
                     if (k.Must && best < 0.85f) return 0; fit.Add(best); mx.Add(bx); my.Add(by);
                 }
-                float[] sorted = fit.ToArray(); Array.Sort(sorted); if (sorted.Length < 2) return 0; least = sorted[0]; int first = fit.IndexOf(sorted[sorted.Length - 1]), second = -1; for (int i = 0; i < fit.Count; i++) if (i != first && fit[i] == sorted[sorted.Length - 2]) { second = i; break; }
+                float[] sorted = fit.ToArray(); Array.Sort(sorted); if (sorted.Length < 2) return 0; int first = fit.IndexOf(sorted[sorted.Length - 1]), second = -1; for (int i = 0; i < fit.Count; i++) if (i != first && fit[i] == sorted[sorted.Length - 2]) { second = i; break; }
                 if (second < 0 || Math.Abs(mx[first] - mx[second]) > 2 || Math.Abs(my[first] - my[second]) > 2) return 0; dx = (mx[first] + mx[second]) / 2; dy = (my[first] + my[second]) / 2; return sorted[sorted.Length - 2];
             }
             static float One(View v, double u, Mark k, double dx, double dy)

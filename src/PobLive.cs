@@ -73,8 +73,9 @@ namespace BuildGuide
         }
         static GemHave Gem(object x)
         {
-            GemHave g = new GemHave(); g.Name = Clean(Json.Str(x, "typeLine")); if (g.Name.Length == 0) g.Name = Clean(Json.Str(x, "baseType")); if (g.Name.Length == 0 || Json.Yes(x, "support")) return null; g.Level = (int)First(Value(x, "Level")); g.Quality = (int)First(Value(x, "Quality"));
-            foreach (object s in Json.List(x, "socketedItems")) { string n = Clean(Json.Str(s, "typeLine")); if (n.Length > 0) g.Supports.Add(n); } return g;
+            GemHave g = new GemHave(); g.Name = Clean(Json.Str(x, "typeLine")); if (g.Name.Length == 0) g.Name = Clean(Json.Str(x, "baseType")); if (g.Name.Length == 0 || Json.Yes(x, "support")) return null; g.Level = (int)First(Value(x, "Level")); foreach (object p in Json.List(x, "properties")) foreach (object v in Json.List(p, "values")) { Match m = Regex.Match(Json.List(v).Count > 0 ? Clean(Json.List(v)[0] as string) : "", @"^(\d+) Levels? from Gem"); if (m.Success) g.Level = int.Parse(m.Groups[1].Value, En); }      // the first number counts gear and corruption too, only then the second line is there
+            g.Quality = (int)First(Value(x, "Quality"));
+            foreach (object s in Json.List(x, "socketedItems")) { string n = Clean(Json.Str(s, "typeLine")); if (n.Length > 0) g.Supports.Add(n); } int holes = Json.List(x, "gemSockets").Count; if (holes > 0) { g.Sockets = Math.Max(holes, g.Supports.Count); g.Free = g.Sockets - g.Supports.Count; g.Whole = true; } return g;
         }
         static string Value(object x, string property) { foreach (object p in Json.List(x, "properties")) if (Clean(Json.Str(p, "name")) == property) foreach (object v in Json.List(p, "values")) return Json.List(v).Count > 0 ? Json.List(v)[0] as string ?? "" : ""; return ""; }
         static double First(string s) { Match m = Regex.Match(s, @"-?\d+(\.\d+)?"); double d; return m.Success && double.TryParse(m.Value, NumberStyles.Float, En, out d) ? d : 0; }

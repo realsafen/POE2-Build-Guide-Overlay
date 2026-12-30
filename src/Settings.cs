@@ -17,7 +17,8 @@ namespace BuildGuide
         public int X = int.MinValue, Y = int.MinValue, PopX = int.MinValue, PopY = int.MinValue;
         public bool Pops = true, PopSound, PopTown; public int PopSeconds = 9;
         public string Build = "", Character = "", LogFile = "", PobFolder = ""; public bool WithWindows, ItemCheck = true, GameFile = true;       // GameFile: keep the game's own .build file up to date
-        public bool Look = true, LookKeep; public int KeyBag = 'I', KeySkills = 'G', KeySheet = 'C';      // Look: one picture of the game when he opens one of these three windows. The keys are the game's own. LookKeep: keep those windows as pictures in the folder "pictures", to find mistakes
+        public bool Look = true, LookKeep; public int KeyBag = 'I', KeySkills = 'G', KeySheet = 'C', KeyTree = 'P';      // Look: one picture of the game when he opens or closes one of these four windows. The keys are the game's own. LookKeep: keep those windows as pictures in the folder "pictures", to find mistakes
+        public bool TreeOpen = true, Tips = true;      // TreeOpen: the Tree page comes up by itself with the game's passive tree, when there are points to spend. Tips: pop-ups about quest items and things not to miss in an area
         public string Talk = "";       // his answer on the first page, about the game's option "Output Dialogue To Chat": "" not asked yet, "later", or "done" and when
         public bool TalkDone { get { return Talk.StartsWith("done", StringComparison.Ordinal); } }
         public DateTime TalkAt { get { DateTime t; return TalkDone && Talk.Length > 5 && DateTime.TryParseExact(Talk.Substring(5), "yyyy-MM-dd HH:mm:ss", En, DateTimeStyles.None, out t) ? t : DateTime.MinValue; } }

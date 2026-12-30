@@ -42,6 +42,7 @@ namespace BuildGuide
             y = Head("Pop-ups", x, y, w); y = Row("Show pop-ups", "", x, y, Switch("pops", set.Pops, r, y, delegate { set.Pops = !set.Pops; }));
             y = Row("How long", "", x, y, Steps("seconds", set.PopSeconds + " seconds", r, y, delegate(int d) { set.PopSeconds = Math.Max(3, Math.Min(30, set.PopSeconds + d)); }));
             y = Row("Sound", "", x, y, Switch("sound", set.PopSound, r, y, delegate { set.PopSound = !set.PopSound; })); y = Row("Only in town", "They wait and come as one", x, y, Switch("town", set.PopTown, r, y, delegate { set.PopTown = !set.PopTown; }));
+            y = Row("Tips for quest items and areas", "What an item is for, and what not to miss where you are", x, y, Switch("tips", set.Tips, r, y, delegate { set.Tips = !set.Tips; }));
             if (guide != null) { Button("try pop", "Show one", x, y + 2 * u, delegate { guide.Tell(Example()); }); y += (ButtonTall + 4) * u; } y = Words("Drag the pop-up to move it.", 13, false, Ink3, x, y + 2 * u, w, 1);
 
             y = Head("Your numbers", x, y, w); y = Row("Resistances, attributes, gold", Numbers(), x, y, ButtonRight("type", "Type in", r, y + 2 * u, delegate { host.TypeStats(); }));
@@ -57,7 +58,7 @@ namespace BuildGuide
             y = Head("Program", x, y, w);
             y = Row("Start with Windows", "", x, y, Switch("start", set.WithWindows, r, y, delegate { set.WithWindows = !set.WithWindows; }));
             y += 4 * u; ButtonRight("quit", "Quit", r, y, delegate { host.Quit(); }); Twice2("reset", "Reset the settings", x, y, delegate { set.Reset(); host.SettingsChanged(); Redraw(); }); y += (ButtonTall + 5) * u; y = Words("A reset keeps the progress of your characters.", 13, false, Ink3, x, y, w, 1) + 8 * u; Rule(x, y, w); y += 8 * u;
-            y = Words(Reads(), 13, false, Ink2, x, y, w, 5) + 4 * u; return Words(Legal, 12, false, Ink3, x, y, w, 2) + 5 * u;
+            y = Words(Reads(), 13, false, Ink2, x, y, w, 7) + 4 * u; return Words(Legal, 12, false, Ink3, x, y, w, 2) + 5 * u;
         }
         /// <summary>A newer version is there: what is new in it, and the one button.</summary>
         float Ready(Updater up, float x, float y, float w)
@@ -95,10 +96,10 @@ namespace BuildGuide
             List<Sight> l = new List<Sight>(host.Sights); int at = 0; foreach (string id in new string[] { "log", "look", "pob", "file" })
             {
                 int i = l.FindIndex(delegate(Sight q) { return q.Id == id; }); if (i >= 0) { at = i + 1; continue; } Sight s = new Sight(); s.Id = id;
-                if (id == "log") { s.Name = "The game’s log"; s.State = host.LogState.Length > 0 ? host.LogState : set.LogFile.Length > 0 ? set.LogFile : "Found by itself"; s.Good = host.LogState.Length == 0; } else if (id == "look") { s.Name = "Look when I open my inventory"; s.State = "One picture, only then"; }
+                if (id == "log") { s.Name = "The game’s log"; s.State = host.LogState.Length > 0 ? host.LogState : set.LogFile.Length > 0 ? set.LogFile : "Found by itself"; s.Good = host.LogState.Length == 0; } else if (id == "look") { s.State = "One picture, only when you open one"; }
                 else if (id == "pob") { s.Name = "Path of Building"; s.State = Big(host.PobState); } else { s.Name = "Mark my points in the game"; s.State = Big(host.GameFileState); } l.Insert(at++, s);
             }
-            return l;
+            foreach (Sight q in l) if (q.Id == "look") q.Name = LookName; return l;
         }
         /// <summary>One thing the program looks at: works, needs something from him, or is switched off.</summary>
         float Eye(Sight s, float x, float y, float w)
@@ -109,9 +110,14 @@ namespace BuildGuide
             else if (s.Id == "look") e = Switch("look", set.Look, r, y, delegate { set.Look = !set.Look; }); else if (s.Id == "file") e = Switch("game file", set.GameFile, r, y, delegate { set.GameFile = !set.GameFile; if (set.GameFile) host.WriteGameFile(); });
             if (s.Good) Tick(Green, x, y + 5.5f * u, 13 * u); else Dot(s.Hint.Length == 0 ? Ink3 : s.Id == "log" || s.Id == "check" || s.Id == "save" ? Orange : Gold, x + 2 * u, y + 8 * u, 8 * u);      // orange: something is wrong. Gold: something he can do once, then more ticks itself
             Put(Fit(s.Name, 15, false, e - k), 15, false, Ink, k, y + 2 * u); y = Words(Big(s.State), 13, false, Ink3, k, y + 2 * u + Tall(15), e - k, 2); if (!s.Good) y = Words(s.Hint, 13, false, Ink2, k, y, w - 21 * u, 3); y = Math.Max(y + 4 * u, top + RowTall * u); if (s.Id != "look" || !set.Look) return y;
-            bool ask = false; foreach (string[] q in new string[][] { new string[] { "Inventory", "bag" }, new string[] { "Skills", "skills" }, new string[] { "Character", "sheet" } }) { string which = q[1]; if (which == "sheet" && set.KeySheet <= 0) continue; bool now = host.AskingKey == which; ask |= now; Put(q[0], 13.5f, false, Ink2, k, y + 5 * u); k += Measure(q[0], 13.5f, false) + 7 * u; k = Button("key " + which, now ? "Press it" : Settings.KeyName(which == "bag" ? set.KeyBag : which == "skills" ? set.KeySkills : set.KeySheet), k, y, delegate { host.AskKey(now ? "" : which); Redraw(); }) + 9 * u; }
-            y = Words(ask ? "Press the key now that you use for it in the game. Esc keeps the old one." : "The keys you use for these windows in the game.", 13, false, Ink3, x + 21 * u, y + (ButtonTall + 3) * u, w - 21 * u, 1) + 5 * u;
-            return Row("Keep these pictures, to find mistakes", "At most 30, in the folder “pictures”. They stay on your PC.", x + 21 * u, y, Switch("keep pictures", set.LookKeep, r, y, delegate { set.LookKeep = !set.LookKeep; })) + 3 * u;
+            bool ask = false; float left = k; foreach (string[] q in new string[][] { new string[] { "Inventory", "bag" }, new string[] { "Skills", "skills" }, new string[] { "Character", "sheet" }, new string[] { "Tree", "tree" } })
+            {
+                string which = q[1]; int key = which == "bag" ? set.KeyBag : which == "skills" ? set.KeySkills : which == "sheet" ? set.KeySheet : set.KeyTree; if (which == "sheet" && key <= 0) continue; bool now = host.AskingKey == which; ask |= now; string t = now ? "Press it" : Settings.KeyName(key);
+                float label = Measure(q[0], 13.5f, false) + 6 * u; if (k > left && k + label + Measure(t, 13.5f, true) + 26 * u > r) { k = left; y += (ButtonTall + 4) * u; } Put(q[0], 13.5f, false, Ink2, k, y + 5 * u); k += label; k = Button("key " + which, t, k, y, delegate { host.AskKey(now ? "" : which); Redraw(); }) + 7 * u;
+            }
+            y = Words(ask ? "Press the key now that you use for it in the game. Esc keeps the old one." : "The keys you use for these windows in the game.", 13, false, Ink3, left, y + (ButtonTall + 3) * u, w - 21 * u, 1) + 5 * u;
+            y = Row("Open the Tree page with the game’s tree", "Only when you have points to spend. It goes away again by itself.", left, y, Switch("tree open", set.TreeOpen, r, y, delegate { set.TreeOpen = !set.TreeOpen; }));
+            return Row("Keep these pictures, to find mistakes", "At most 30, in the folder “pictures”. They stay on your PC.", left, y, Switch("keep pictures", set.LookKeep, r, y, delegate { set.LookKeep = !set.LookKeep; })) + 3 * u;
         }
         static Popup Example() { Popup p = new Popup(); p.Id = "example"; p.Now = true; p.Title = "This is a pop-up"; p.Lines.Add(new PopLine(Kind.Point, "Take the next point", "One at a time, in the order of your build", null)); return p; }
         string Numbers()
