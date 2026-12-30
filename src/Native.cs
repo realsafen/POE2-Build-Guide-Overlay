@@ -67,6 +67,7 @@ namespace BuildGuide
         [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
         [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
         [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
         public static string TitleOf(IntPtr h) { StringBuilder t = new StringBuilder(64); GetWindowText(h, t, 64); return t.ToString(); }
         public static string ClassOf(IntPtr h) { StringBuilder t = new StringBuilder(64); GetClassName(h, t, 64); return t.ToString(); }
@@ -127,11 +128,16 @@ namespace BuildGuide
         [DllImport("dwmapi.dll")] static extern int DwmFlush();
         /// <summary>Waits until the screen has been drawn anew so many times.</summary>
         public static void NextPictures(int n) { for (int i = 0; i < n; i++) { Stopwatch w = Stopwatch.StartNew(); int no; try { no = DwmFlush(); } catch (EntryPointNotFoundException) { no = 1; } if (no != 0 || w.ElapsedMilliseconds < 2) Thread.Sleep(17); } }
-        /// <summary>What the game shows right now. Null when it can't be had. Where one of our own windows lies over it, the picture is painted in a colour the game never has: a pop-up must not look like an empty slot.</summary>
-        public static Bitmap Picture(IntPtr game, params IntPtr[] own)
+        [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint ms);
+        [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint ms);
+        [StructLayout(LayoutKind.Sequential)] struct THROTTLE { public uint Version, Which, On; }
+        [DllImport("kernel32.dll")] static extern bool SetProcessInformation(IntPtr process, int what, ref THROTTLE t, int size);
+        static bool asked;
+        /// <summary>A pause of 1 ms takes 15 on Windows, unless a program asks for the fine clock. Only on for as long as one of the game's windows is open. Windows 11 forgets the wish of a program without a visible window, so it is told not to.</summary>
+        public static void FineTimer(bool on)
         {
-            Rectangle a = AreaOf(game); if (a.IsEmpty) return null; Bitmap b = new Bitmap(a.Width, a.Height, PixelFormat.Format24bppRgb);
-            try { using (Graphics g = Graphics.FromImage(b)) { g.CopyFromScreen(a.Location, Point.Empty, a.Size); foreach (IntPtr h in own) if (IsWindowVisible(h)) { Rectangle r = RectOf(h); r.Offset(-a.X, -a.Y); g.FillRectangle(Brushes.Magenta, r); } } return b; } catch (System.ComponentModel.Win32Exception) { b.Dispose(); return null; }
+            if (!asked) { asked = true; try { THROTTLE t = new THROTTLE(); t.Version = 1; t.Which = 4; SetProcessInformation(GetCurrentProcess(), 4, ref t, Marshal.SizeOf(typeof(THROTTLE))); } catch (EntryPointNotFoundException) { } }
+            if (on) timeBeginPeriod(1); else timeEndPeriod(1);
         }
 
         // ---- does Windows hide the game's keys from us? ----------------------------------------------------------
@@ -197,5 +203,48 @@ namespace BuildGuide
                 ReleaseDC(IntPtr.Zero, screen);
             }
         }
+    }
+
+    /// <summary>
+    /// Memory for one picture as large as the game. Made with the plainest call there is: the way through System.Drawing copies everything two times more, and the game takes a closed window away in its
+    /// next frame. Magenta, a colour the game never has, means that nobody has seen what is there: outside the part that was taken, and where one of our own windows lay over it. A pop-up must not look like an empty slot.
+    /// </summary>
+    sealed class Film : IDisposable
+    {
+        [StructLayout(LayoutKind.Sequential)] struct INFO { public int Size, W, H; public short Planes, Bits; public int Packed, Bytes, X, Y, Used, Important, None; }
+        [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc, ref INFO info, uint usage, out IntPtr bits, IntPtr section, uint offset);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateSolidBrush(int colour);
+        [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr to, int x, int y, int w, int h, IntPtr from, int fx, int fy, int how);
+        [DllImport("gdi32.dll")] static extern int ExcludeClipRect(IntPtr dc, int l, int t, int r, int b);
+        [DllImport("gdi32.dll")] static extern int SelectClipRgn(IntPtr dc, IntPtr region);
+        [DllImport("gdi32.dll")] static extern bool GdiFlush();
+        [DllImport("user32.dll")] static extern int FillRect(IntPtr dc, ref Native.RECT r, IntPtr brush);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+        [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+
+        public readonly int W, H; IntPtr dc, map, old, bits; Rectangle game, got; Rectangle[] over;      // got: the part that was taken last. over: where our own windows were just then
+        public Film(int w, int h)
+        {
+            W = w; H = h; INFO i = new INFO(); i.Size = 40; i.W = w; i.H = -h; i.Planes = 1; i.Bits = 32; dc = CreateCompatibleDC(IntPtr.Zero); map = CreateDIBSection(dc, ref i, 0, out bits, IntPtr.Zero, 0); if (map == IntPtr.Zero) { Dispose(); throw new OutOfMemoryException("no memory for a picture of " + w + "x" + h); } old = SelectObject(dc, map);
+        }
+        /// <summary>Copies a part of the game from the screen, once. at: where the game is. own: our own windows. False when Windows doesn't give it. Here only the copy counts, Ready does the rest.</summary>
+        public bool Take(Rectangle at, Rectangle part, params IntPtr[] own)
+        {
+            game = at; got = part; over = new Rectangle[own.Length * 2]; Where(own, 0); IntPtr screen = GetDC(IntPtr.Zero); try { return BitBlt(dc, part.X, part.Y, part.Width, part.Height, screen, at.X + part.X, at.Y + part.Y, 0xCC0020); } finally { ReleaseDC(IntPtr.Zero, screen); GdiFlush(); Where(own, own.Length); }      // asked before and after: one may have moved meanwhile
+        }
+        void Where(IntPtr[] own, int from) { for (int i = 0; i < own.Length; i++) if (IsWindowVisible(own[i])) over[from + i] = Native.RectOf(own[i]); }
+        /// <summary>Later, in the background: paints over what nobody has seen, in all places that are ever read. An older picture may still stand there. Returns the same memory as a picture, good until the next Take or Dispose.</summary>
+        public Bitmap Ready(params Rectangle[] read)
+        {
+            IntPtr unseen = CreateSolidBrush(0xFF00FF); try { ExcludeClipRect(dc, got.Left, got.Top, got.Right, got.Bottom); foreach (Rectangle r in read) Hide(r, unseen); SelectClipRgn(dc, IntPtr.Zero); foreach (Rectangle r in over) if (!r.IsEmpty) Hide(new Rectangle(r.X - game.X, r.Y - game.Y, r.Width, r.Height), unseen); } finally { DeleteObject(unseen); }
+            GdiFlush(); return new Bitmap(W, H, W * 4, PixelFormat.Format32bppRgb, bits);
+        }
+        void Hide(Rectangle r, IntPtr unseen) { Native.RECT q = new Native.RECT(); q.Left = r.Left; q.Top = r.Top; q.Right = r.Right; q.Bottom = r.Bottom; FillRect(dc, ref q, unseen); }
+        public void Dispose() { if (old != IntPtr.Zero) SelectObject(dc, old); if (map != IntPtr.Zero) DeleteObject(map); if (dc != IntPtr.Zero) DeleteDC(dc); old = map = dc = bits = IntPtr.Zero; }
     }
 }

@@ -7,6 +7,12 @@ using System.Text;
 
 namespace BuildGuide
 {
+    /// <summary>
+    /// Which uncut gem makes a skill or a support. Kind: "Uncut Skill Gem", "Uncut Spirit Gem", "Uncut Support Gem", or "" when it can't be cut or nobody knows it. Level: the lowest one that makes it, 0 when there is none.
+    /// Want: the level the build wants a skill to have now (see GemCheck), because a new gem gets the level of the uncut one, otherwise 0. Text: "Uncut Support Gem (Level 2) or higher", "Can’t be cut: buy it", "Comes with Gloomform". Line: the same as a whole sentence, "Make it from an Uncut Support Gem (Level 2) or higher".
+    /// </summary>
+    sealed class Cut { public string Kind = "", Text = "", Line = ""; public int Level, Want; }
+
     /// <summary>What the program knows about the game itself: passive tree, areas, gems, items and the built-in builds. Packed inside the exe, unpacked when first needed.</summary>
     static class Game
     {
@@ -79,19 +85,48 @@ namespace BuildGuide
         public static string AreaName(string id) { Area a = AreaOf(id); return a != null ? a.Name : id ?? ""; }
 
         // ---- gems ----
-        public sealed class GemInfo { public string Name, Id, Type, Color; public int Str, Dex, Int, Tier; public bool Lineage; public string[] Tags; }     // Type: active, support ... Str, Dex, Int: how much of the attribute asked for is this one, in percent
-        static Dictionary<string, GemInfo> gemNames, gemIds;
-        /// <summary>By name ("Herald of Ice") or by the game's id ("Metadata/Items/Gems/SkillGemHeraldOfIce"). Null when unknown.</summary>
-        public static GemInfo Gem(string nameOrId)
+        public sealed class GemInfo
         {
-            lock (gate) if (gemNames == null)
-            {
-                Dictionary<string, GemInfo> n = new Dictionary<string, GemInfo>(StringComparer.OrdinalIgnoreCase), d = new Dictionary<string, GemInfo>();
-                foreach (object x in Json.List(Json.Parse(Text("gems")))) { List<object> a = Json.List(x), w = Json.List(a[4]); GemInfo g = new GemInfo(); g.Name = (string)a[0]; g.Id = (string)a[1]; g.Type = (string)a[2]; g.Color = a[3] as string ?? ""; g.Str = Json.ToInt(w[0]); g.Dex = Json.ToInt(w[1]); g.Int = Json.ToInt(w[2]); g.Tier = Json.ToInt(a[5]); g.Lineage = Json.ToInt(a[6]) > 0; g.Tags = Strings(Json.List(a[7])); d[g.Id] = g; if (!n.ContainsKey(g.Name) || g.Id.IndexOf("Unique", StringComparison.Ordinal) < 0) n[g.Name] = g; }
-                gemIds = d; gemNames = n;
-            }
-            GemInfo v; if (nameOrId == null) return null; return gemNames.TryGetValue(nameOrId.Replace('’', '\''), out v) || gemIds.TryGetValue(nameOrId, out v) ? v : null;
+            public string Name, Id, Type, Color, Category = ""; public int Str, Dex, Int, Tier; public bool Lineage; public string[] Tags;      // Type: active, spirit, support. Str, Dex, Int: how much of the attribute asked for is this one, in percent. Tier: the uncut gem it can be made from, 0 for what only comes with gear or class. Category: one skill can't hold two supports of the same ("Rapid Attacks")
+            /// <summary>Made from an uncut gem, so its level is up to him. Skills that come with gear or class have none of their own.</summary>
+            public bool Own { get { return Tier > 0 && Type != "support"; } }
+            /// <summary>Always on.</summary>
+            public bool Aura { get { return Type == "spirit" || Array.IndexOf(Tags, "persistent") >= 0; } }
+            /// <summary>Made from an uncut spirit gem: only those have the levels 4, 8 and 14. Skeletons and the like are always on too, but made from an uncut skill gem (1, 3, 5, 7, 9, 11, 13).</summary>
+            public bool Spirit { get { return Type != "support" && (Tier == 4 || Tier == 8 || Tier == 14); } }
         }
+        static Dictionary<string, GemInfo> gemNames, gemIds, supports;
+        static void Gems()
+        {
+            lock (gate)
+            {
+                if (gemNames != null) return; Dictionary<string, GemInfo> n = new Dictionary<string, GemInfo>(StringComparer.OrdinalIgnoreCase), d = new Dictionary<string, GemInfo>(), u = new Dictionary<string, GemInfo>(StringComparer.OrdinalIgnoreCase);
+                foreach (object x in Json.List(Json.Parse(Text("gems")))) { List<object> a = Json.List(x), w = Json.List(a[4]); GemInfo g = new GemInfo(); g.Name = (string)a[0]; g.Id = (string)a[1]; g.Type = (string)a[2]; g.Color = a[3] as string ?? ""; g.Str = Json.ToInt(w[0]); g.Dex = Json.ToInt(w[1]); g.Int = Json.ToInt(w[2]); g.Tier = Json.ToInt(a[5]); g.Lineage = Json.ToInt(a[6]) > 0; g.Tags = Strings(Json.List(a[7])); d[g.Id] = g; GemInfo old; if (!n.TryGetValue(g.Name, out old) || g.Tier > 0 || old.Tier == 0 && g.Id.IndexOf("Unique", StringComparison.Ordinal) < 0) n[g.Name] = g; if (g.Type == "support") { g.Category = a.Count > 8 ? (string)a[8] : Bare(g.Name); u[g.Name] = g; } }
+                gemIds = d; supports = u; gemNames = n;
+            }
+        }
+        /// <summary>By name ("Herald of Ice") or by the game's id ("Metadata/Items/Gems/SkillGemHeraldOfIce"). Null when unknown. When several have this name: the one that can be made from an uncut gem.</summary>
+        public static GemInfo Gem(string nameOrId) { Gems(); GemInfo v; if (nameOrId == null) return null; return gemNames.TryGetValue(nameOrId.Replace('’', '\''), out v) || gemIds.TryGetValue(nameOrId, out v) ? v : null; }
+        /// <summary>The support with this name. Five names belong to a skill too ("Unleash").</summary>
+        public static GemInfo Support(string name) { Gems(); GemInfo v; return name != null && supports.TryGetValue(name.Replace('’', '\'').Trim(), out v) ? v : null; }
+        /// <summary>Which uncut gem makes this skill or support, by name or by the game's id. "Rapid Attacks I|Rapid Attacks II" (a picture that fits both): the first one that is known. The lowest levels are the game's own (crafting_level), the same as in Path of Building and on poe2db.</summary>
+        public static Cut CutOf(string name)
+        {
+            Cut c = new Cut(); GemInfo g = null; if (name != null) foreach (string x in name.Split('|')) { if (g != null) break; GemInfo s = Support(x), a = Gem(x.Trim()); g = s != null && (a == null || !a.Own) ? s : a; } if (g == null) return c; bool support = g.Type == "support";
+            if (g.Tier > 0) { c.Kind = support ? "Uncut Support Gem" : g.Spirit ? "Uncut Spirit Gem" : "Uncut Skill Gem"; c.Level = g.Tier; c.Text = c.Kind + " (Level " + c.Level + ") or higher"; c.Line = "Make it from an " + c.Text; }
+            else { c.Text = support ? "Can’t be cut: buy it" : "Can’t be cut: it comes with gear or class"; c.Line = support ? "Buy it, it can’t be made from an uncut gem" : "It comes with gear or class"; } return c;
+        }
+        /// <summary>"Rapid Attacks II" without its number.</summary>
+        public static string Bare(string name) { int i = name.LastIndexOf(' '); return i > 0 && Array.IndexOf(Numbers, name.Substring(i + 1)) > 0 ? name.Substring(0, i) : name; }
+        /// <summary>2 for "Rapid Attacks II", 0 for a name without a number.</summary>
+        public static int Number(string name) { int i = name.LastIndexOf(' '); return i < 0 ? 0 : Math.Max(0, Array.IndexOf(Numbers, name.Substring(i + 1))); }
+        static readonly string[] Numbers = { "", "I", "II", "III", "IV", "V" };
+        /// <summary>The level of the character that a gem of this level needs (place 0 isn't used). The same for all skills, make-data.py checks it.</summary>
+        public static readonly int[] GemLevels = { 1, 1, 3, 6, 10, 14, 18, 22, 26, 31, 36, 41, 46, 52, 58, 64, 66, 72, 78, 84, 90 };
+        /// <summary>How much of an attribute a skill gem of this level needs, when `percent` of its weight lies there (GemInfo.Str, Dex, Int). The game's own rule: Mirage Archer level 14 needs 103 Dexterity, Bloodied Blade level 4 13 Strength and 13 Dexterity.</summary>
+        public static int GemNeeds(int level, int percent) { if (percent <= 0 || level < 1) return 0; int n = (int)Math.Floor((5 + (GemLevels[Math.Min(level, 20)] - (level == 1 ? 4 : 3)) * 1.7) * Math.Pow(percent / 100.0, 0.9) + 0.5) + 4; return n < 8 ? 0 : n; }
+        /// <summary>Every support takes this much of the attribute of its colour, all supports of all skills together. The skills window counts it: "Support Gem Capacity: Str (7/124)" is seven red ones in use with 622 Strength.</summary>
+        public const int SupportNeeds = 5;
 
         // ---- items ----
         public sealed class BaseInfo { public string Name, Class; public int DropLevel, Str, Dex, Int, Level; public double HitMin, HitMax, Crit, Speed, Heals; }      // HitMin, HitMax: physical damage. Crit in percent. Speed: attacks per second. Heals: life or mana of one flask use. Class: "Two Hand Sword", "Ring", "Body Armour" ...

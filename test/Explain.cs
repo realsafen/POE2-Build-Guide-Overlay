@@ -1,0 +1,3 @@
+﻿using System; using System.Drawing; using System.Collections.Generic;
+namespace BuildGuide { static class Program { public static string Folder="",Documents="",PobFolder=""; public static void Say(string t){} public static void Log(Exception e){Console.WriteLine(e);} public static void Try(Action a){try{a();}catch(Exception e){Log(e);}} 
+ static void Main(string[] a){ foreach(string f in a) using(Bitmap b=new Bitmap(f)){ Console.WriteLine("== "+f); Console.WriteLine(Look.Explain(b)); Seen s=Look.Read(b,null); Console.WriteLine("window "+s.Window+" | "+s.Why); foreach(GemHave g in s.Gems) Console.WriteLine("  GEM "+g.Name+" level "+g.Level); } } } }

@@ -17,6 +17,14 @@ A small overlay for Path of Exile 2 on Windows. It shows the next step of your b
 
 All versions stand under [Releases](../../releases).
 
+## What it does by itself
+
+- It says what is wrong or missing: an empty support socket, a support that belongs somewhere else, a gem that can go up a level, a slot you left empty.
+- For each skill it names the uncut gem that makes it (Skill Gem or Spirit Gem, and its level), and for each support the level of the uncut support gem.
+- It opens its Tree page together with the game's passive tree, as long as you have points to spend.
+- It tells you what to do with a quest item (right-click it, or who wants it) and what not to miss in the area you are in.
+- It names a loot filter that fits, with its link.
+
 ## Keys (all can be changed)
 
 | Key | What it does |
@@ -33,7 +41,7 @@ All versions stand under [Releases](../../releases).
 |---|---|---|
 | level, area, points, most quests | the game's own log file | nothing |
 | everything at once: gear, runes, gems, points, quests, resistances | Path of Building, when you press Import there | one click, now and then |
-| uniques you wear, gems, resistances | one picture when you open your inventory, skills or character window | nothing extra |
+| what you wear, take off or put on, quest items in the bag, skills with levels, supports and empty sockets, resistances, points to spend | one picture for each key you press: when you open or close your inventory, skills, character or passive tree | nothing extra |
 | one item | the game's copy text | Ctrl+C on it |
 
 ## Updates
@@ -43,6 +51,7 @@ Once a day the program looks on this page for a newer version and then shows the
 ## Good to know
 
 - It never reads the game's memory, never presses a key and never asks for a login.
+- It takes one picture of the game for one key you press, never by a timer or a mouse click, as [GGG's rules](https://www.pathofexile.com/developer/docs) ask for. The picture is read at once and thrown away.
 - It goes online only to look for a new version of itself, and sends nothing about you.
 - To build it yourself, double-click `build.bat`. It uses the compiler that is part of Windows. How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). How a new version is made: [HOW-TO-PUBLISH.md](HOW-TO-PUBLISH.md).
 - The passive tree and the game data come from free projects. Their licences: [docs/LICENCES.txt](docs/LICENCES.txt).

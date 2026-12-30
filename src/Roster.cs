@@ -32,8 +32,10 @@ namespace BuildGuide
     ///
     /// IS ANYTHING MISSING? After a login, in a town and every five minutes the log is read once more in the background, from the login on or from the last check. A line that never came in is taken now. And the part is
     /// played again on a copy of the character as he was then: level, area, points and quest points are put right where they differ. What the player or an import changed meanwhile stays, the comparison starts anew behind it.
+    ///
+    /// WHAT DO PICTURES SAY? That is in RosterLook.cs: a picture can show who is played, and one that doesn't fit has to wait.
     /// </summary>
-    sealed class Roster
+    sealed partial class Roster
     {
         public const string NewName = "New character";                      // until the log tells his name, at level 2
         public readonly List<Character> All = new List<Character>();        // the player's own characters, last played first. Mine = false: may be his
@@ -45,7 +47,7 @@ namespace BuildGuide
         internal sealed class More
         {
             public Dictionary<string, long> Been = new Dictionary<string, long>();      // areas he was in, with the seed (0: that visit was only a guess)
-            public bool Gap, Hole, Air; public string Class = "", Town = "", Home = ""; public int Level;      // Class, Level: as the log said them last, the player or an import may have put in others. Town, Home: the last town and hideout he was in. Gap: part of his life isn't in the log, he may have been elsewhere and quest points may be missing. Hole: passives may be missing. Air: a point hangs on nothing
+            public bool Gap, Hole, Air; public string Class = "", Town = "", Home = ""; public int Level, Look;      // Class, Level: as the log said them last, the player or an import may have put in others. Town, Home: the last town and hideout he was in. Gap: part of his life isn't in the log, he may have been elsewhere and quest points may be missing. Hole: passives may be missing. Air: a point hangs on nothing. Look: his level when a picture of his was taken over last, 0: not known
             public Dictionary<string, DateTime> Click = new Dictionary<string, DateTime>(), Many = new Dictionary<string, DateTime>(); public DateTime ClickAt; public bool Path;      // points given back with the last click, and with the last click that gave back many, with the time they had been taken
             public More Copy() { More m = (More)MemberwiseClone(); m.Been = new Dictionary<string, long>(Been); m.Click = new Dictionary<string, DateTime>(Click); m.Many = new Dictionary<string, DateTime>(Many); return m; }
         }
@@ -104,7 +106,7 @@ namespace BuildGuide
         /// <summary>login: false when the log begins in the middle of a game.</summary>
         void Begin(LogLine l, bool login)
         {
-            now = new Session { Since = l.At, Start = login && l.Id == "G1_1" && l.Level == 1 }; List<Character> same = All.FindAll(delegate(Character c) { return Knows(c, l); });
+            NewLogin(); now = new Session { Since = l.At, Start = login && l.Id == "G1_1" && l.Level == 1 }; List<Character> same = All.FindAll(delegate(Character c) { return Knows(c, l); });
             if (same.Count == 1) { Play(same[0]); if (same[0].Mine) Firm(); }
             else if (now.Start && !All.Exists(delegate(Character c) { return c.Area.Length == 0; }))      // unless there is one whose place the log hasn't shown yet
             {
@@ -132,7 +134,7 @@ namespace BuildGuide
         void Show(Character c, bool sure)
         {
             if (c == null) { Sure = false; if (Current != null && All.Contains(Current)) return; Current = All.Count > 0 ? All[0] : null; shown = Current == null ? "" : Current.Name; Changed(); return; }
-            bool other = Current != c || sure && !Sure || shown != c.Name; Current = c; Sure = sure; shown = c.Name; if (All[0] != c) { All.Remove(c); All.Insert(0, c); } if (other) Changed();
+            if (sure) Proven(c); bool other = Current != c || sure && !Sure || shown != c.Name; Current = c; Sure = sure; shown = c.Name; if (All[0] != c) { All.Remove(c); All.Insert(0, c); } if (other) Changed();
         }
         void Changed() { dirty = true; changes++; Action h = CurrentChanged; if (h != null) h(); }
 
@@ -180,7 +182,7 @@ namespace BuildGuide
         void TakeBack(Character c)
         {
             Character b = now.Before; Facts(b, c, c.PointsFrom == Sources.Pob && c.PointsAt >= now.Since); more[c] = now.BeforeMore; lines[c].RemoveRange(now.Lines, lines[c].Count - now.Lines); c.Shown = b.Shown; c.ToldLevel = b.ToldLevel;
-            foreach (string id in new List<string>(c.Marks.Keys)) if (c.Marks[id].From == Sources.Log && c.Marks[id].At >= now.Since && !b.Marks.ContainsKey(id)) c.Marks.Remove(id);
+            foreach (string id in new List<string>(c.Marks.Keys)) if (c.Marks[id].From == Sources.Log && c.Marks[id].At >= now.Since && !b.Marks.ContainsKey(id)) c.Marks.Remove(id); Unsee(b, c);
         }
         /// <summary>The log has said his name: the session is his.</summary>
         void Name(Character c)
@@ -198,10 +200,11 @@ namespace BuildGuide
             {
                 bool nobody, only = true, points = now.Facts.Exists(IsPoint), told = points || now.Facts.Exists(delegate(LogLine f) { return f.What == What.Talk; }); Character fit = Fitting(null, 1, out nobody); if (fit != null && fit != now.Who) Give(fit); if (fit != null) now.Sure = true;
                 foreach (Maybe m in maybes.Values) only &= !m.Here || m.Level == 0; LogLine first = now.Facts.Find(IsArea); List<Character> could = All.FindAll(delegate(Character c) { return c.Mine && (first == null || Possible(c, first.Id)); }); now.Sure |= only && could.Count == 1 && could[0] == now.Who;
-                if (!now.Sure && told) { TakeBack(now.Who); Journal.Write(now.Who, "it never got clear who was played since " + now.Since.ToString("HH:mm") + ", so what happened then doesn't count", "check", now.Place == null ? now.Since : now.Place.At); Repeat(now.Who, now.Facts.FindAll(IsArea)); if (points) foreach (Character c in could) { more[c].Hole = true; Check(c); } }
+                if (!now.Sure && told) { TakeBack(now.Who); Journal.Write(now.Who, "it never got clear who was played since " + now.Since.ToString("HH:mm") + ", so what happened then doesn't count", "check", now.Place == null ? now.Since : now.Place.At); Repeat(now.Who, now.Facts.FindAll(IsArea)); if (points) foreach (Character c in could) { more[c].Hole = true; Check(c); } } else if (!now.Sure && could.Count > 1 && now.Before != null) Unsee(now.Before, now.Who);      // it can have been the other one: what the pictures showed belongs to nobody
             }
             if (now != null && now.Who != null && (now.Sure || !now.Who.Mine)) Places(); foreach (Maybe m in maybes.Values) m.Here = false; now = null; dirty = true;
         }
+        partial void NewLogin(); partial void Proven(Character c); partial void Unsee(Character b, Character c);      // for the pictures, in RosterLook.cs
         static bool IsArea(LogLine l) { return l.What == What.Area; }
         static bool IsPoint(LogLine l) { return l.What == What.Take || l.What == What.Refund || l.What == What.RefundAll || l.What == What.Points; }
 
@@ -394,7 +397,7 @@ namespace BuildGuide
             if (c.QuestPoints != x.QuestPoints || c.SetPoints != x.SetPoints) { said.Add("quest points " + c.QuestPoints + "+" + c.SetPoints + " are " + x.QuestPoints + "+" + x.SetPoints); c.QuestPoints = x.QuestPoints; c.SetPoints = x.SetPoints; }
             foreach (KeyValuePair<string, DateTime> p in x.Points) if (!c.Points.ContainsKey(p.Key) && !(c.Refunds.TryGetValue(p.Key, out t) && t > p.Value)) { c.Points[p.Key] = p.Value; c.Refunds.Remove(p.Key); plus++; }
             foreach (string id in new List<string>(c.Points.Keys)) if (!x.Points.ContainsKey(id) && x.Refunds.TryGetValue(id, out t) && t >= c.Points[id]) { Back(c, id, t); less++; }
-            if (plus > 0) said.Add(plus == 1 ? "1 point added" : plus + " points added"); if (less > 0) said.Add(less == 1 ? "1 point taken off" : less + " points taken off"); if (x.PointsAt > c.PointsAt) { c.PointsAt = x.PointsAt; c.PointsFrom = x.PointsFrom; } if (x.Seen > c.Seen) c.Seen = x.Seen; if (said.Count > 0) { more[c] = k.More; Check(c); }      // a line that comes in late has turned the times back
+            if (plus > 0) said.Add(plus == 1 ? "1 point added" : plus + " points added"); if (less > 0) said.Add(less == 1 ? "1 point taken off" : less + " points taken off"); if (x.PointsAt > c.PointsAt) { c.PointsAt = x.PointsAt; c.PointsFrom = x.PointsFrom; } if (x.Seen > c.Seen) c.Seen = x.Seen; if (said.Count > 0) { k.More.Look = more[c].Look; more[c] = k.More; Check(c); }      // a line that comes in late has turned the times back
         }
 
         // ---- going on later -----------------------------------------------------------------------------------------
@@ -478,8 +481,8 @@ namespace BuildGuide
         static LogLine ReadLine(object x) { What w; Enum.TryParse(Json.Str(x, "what"), out w); long seed; long.TryParse(Json.Str(x, "seed"), out seed); return new LogLine { What = w, At = Json.Time(x, "at"), Id = Json.Str(x, "id"), Level = Json.Int(x, "level"), Count = Json.Int(x, "count"), Seed = seed, WeaponSet = Json.Yes(x, "set"), Name = Json.Str(x, "name") }; }
         static Out Times(Dictionary<string, DateTime> d) { Out o = new Out(); foreach (KeyValuePair<string, DateTime> p in d) o[p.Key] = Json.Time(p.Value); return o; }
         static Dictionary<string, DateTime> Times(Dictionary<string, object> o) { Dictionary<string, DateTime> d = new Dictionary<string, DateTime>(); foreach (string k in o.Keys) d[k] = Json.Time(o, k); return d; }
-        static Out WriteMore(More m) { Out b = new Out(); foreach (KeyValuePair<string, long> p in m.Been) b[p.Key] = (double)p.Value; return new Out().Put("been", b).Put("class", m.Class).Put("level", m.Level).Put("town", m.Town).Put("home", m.Home).Put("gap", m.Gap).Put("hole", m.Hole).Put("air", m.Air).Put("click", Times(m.Click)).Put("clickAt", m.ClickAt).Put("path", m.Path).Put("many", Times(m.Many)); }
-        static More ReadMore(object o) { Dictionary<string, long> b = new Dictionary<string, long>(); foreach (string k in Json.Map(o, "been").Keys) b[k] = (long)Json.Num(Json.Map(o, "been"), k); return new More { Been = b, Class = Json.Str(o, "class"), Level = Json.Int(o, "level"), Town = Json.Str(o, "town"), Home = Json.Str(o, "home"), Gap = Json.Yes(o, "gap"), Hole = Json.Yes(o, "hole"), Air = Json.Yes(o, "air"), Click = Times(Json.Map(o, "click")), ClickAt = Json.Time(o, "clickAt"), Path = Json.Yes(o, "path"), Many = Times(Json.Map(o, "many")) }; }
+        static Out WriteMore(More m) { Out b = new Out(); foreach (KeyValuePair<string, long> p in m.Been) b[p.Key] = (double)p.Value; return new Out().Put("been", b).Put("class", m.Class).Put("level", m.Level).Put("look", m.Look).Put("town", m.Town).Put("home", m.Home).Put("gap", m.Gap).Put("hole", m.Hole).Put("air", m.Air).Put("click", Times(m.Click)).Put("clickAt", m.ClickAt).Put("path", m.Path).Put("many", Times(m.Many)); }
+        static More ReadMore(object o) { Dictionary<string, long> b = new Dictionary<string, long>(); foreach (string k in Json.Map(o, "been").Keys) b[k] = (long)Json.Num(Json.Map(o, "been"), k); return new More { Been = b, Class = Json.Str(o, "class"), Level = Json.Int(o, "level"), Look = Json.Int(o, "look"), Town = Json.Str(o, "town"), Home = Json.Str(o, "home"), Gap = Json.Yes(o, "gap"), Hole = Json.Yes(o, "hole"), Air = Json.Yes(o, "air"), Click = Times(Json.Map(o, "click")), ClickAt = Json.Time(o, "clickAt"), Path = Json.Yes(o, "path"), Many = Times(Json.Map(o, "many")) }; }
         /// <summary>What comes from the log, with the names Character.Read knows.</summary>
         static Out WriteFacts(Character c)
         {

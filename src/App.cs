@@ -24,11 +24,11 @@ namespace BuildGuide
 
         public App(WaitHandle show, WaitHandle leave)
         {
-            set = new Settings(Program.Folder); set.Version = Program.Version; if (!Program.Quiet) set.Up = true; set.Save(); rings = set.PopSound; if (set.WithWindows) Autostart(); overlay = new Overlay(this); pops = new PopWindow(this); IntPtr h = overlay.Handle; h = pops.Handle; ui = SynchronizationContext.Current; Journal.Diary = Program.Say;
+            set = new Settings(Program.Folder); set.Version = Program.Version; if (!Program.Quiet) set.Up = true; set.Save(); rings = set.PopSound; Guide.Tips = set.Tips; if (set.WithWindows) Autostart(); overlay = new Overlay(this); pops = new PopWindow(this); IntPtr h = overlay.Handle; h = pops.Handle; ui = SynchronizationContext.Current; Journal.Diary = Program.Say;
             updates = new Updater(Program.Folder, OnWindow); updates.SetSource(set.UpdateFrom); updates.Changed += overlay.Redraw; updates.CloseWanted += Quit;
             string screens = ""; foreach (Screen x in Screen.AllScreens) screens += " " + x.Bounds.Width + "x" + x.Bounds.Height + "@" + x.Bounds.X + "," + x.Bounds.Y + (x.Primary ? "*" : ""); Program.Say("start " + Program.Version + " on " + DateTime.Now.ToString("yyyy-MM-dd") + ", administrator " + (Native.WeAreAdmin() ? "yes" : "no") + ", screens" + screens);
             if (!Program.Quiet) { fresh = true; Open(true); } tray = new NotifyIcon(); tray.Icon = Picture(SystemInformation.SmallIconSize); tray.Text = "Build Guide"; tray.ContextMenuStrip = Menu(); tray.DoubleClick += delegate { Open(true); }; tray.Visible = true; MenuTexts();
-            keys = new KeyWatch(set); keys.Pressed += delegate(string which) { OnWindow(delegate { Key(which); }); }; keys.Copied += delegate { Behind("clipboard", ReadItem); }; keys.Taken += delegate(int key) { OnWindow(delegate { NewKey(key); }); }; keys.Opened += delegate(string which, bool closes) { OnWindow(delegate { Glance(which, closes); }); }; keys.Start();
+            keys = new KeyWatch(set); keys.Pressed += delegate(string which) { OnWindow(delegate { Key(which); }); }; keys.Copied += delegate { Point p = keys.CopiedAt; bool bag = keys.Open(KeyWatch.Bag); Behind("clipboard", delegate { ReadItem(p, bag); }); }; keys.Taken += delegate(int key) { OnWindow(delegate { NewKey(key); }); }; keys.Due += Due; keys.TreeShut += delegate { OnWindow(TreeGone); }; own = new IntPtr[] { overlay.Handle, pops.Handle, IntPtr.Zero }; keys.Start();
             pob.Found += delegate(string file, DateTime at, PobFile f, bool fresh) { OnWindow(delegate { FromPob(file, at, f, fresh); }); }; beat.Interval = 100; beat.Tick += delegate { Program.Try(Beat); }; beat.Start();
             Behind("signals", delegate { WaitHandle[] w = { show, leave }; while (WaitHandle.WaitAny(w) == 0) OnWindow(delegate { Open(true); }); OnWindow(Quit); }); Behind("load", Load);
         }
@@ -40,7 +40,7 @@ namespace BuildGuide
         void Load()
         {
             Pob.Documents = Program.Documents; Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf("");
-            OnWindow(delegate { shelf = s; roster = r; roster.CurrentChanged += delegate { if (looking) Nobody.Marks.Clear(); looking = false; Choose(true); }; Program.Say("loaded: " + s.All.Count + " builds, " + r.All.Count + " characters"); FindLog(); }); Game.Gem(""); Game.Base(""); if (set.Look) using (Bitmap b = new Bitmap(800, 600)) Look.Read(b, null);      // loads what it compares with, so that the first real look is quick
+            OnWindow(delegate { shelf = s; roster = r; roster.CurrentChanged += delegate { if (looking) Nobody.Marks.Clear(); looking = false; Choose(true); }; Program.Say("loaded: " + s.All.Count + " builds, " + r.All.Count + " characters"); FindLog(); }); Game.Gem(""); Game.Base(""); if (set.Look) { Look.Load(); using (Bitmap b = new Bitmap(800, 600)) Look.Read(b, null); } Clean();      // so that the first real look is quick. What was only needed for unpacking goes at once
         }
 
         // ---- the game's log -------------------------------------------------------------------------------------
@@ -88,7 +88,7 @@ namespace BuildGuide
         {
             if (l.What == What.Planner && set.Picked != Path.GetFileName(l.Id)) { set.Picked = Path.GetFileName(l.Id); if (caught) set.Save(); } bool noClass = guide != null && guide.Me.Class.Length == 0; Character c = roster.Take(l, live); if (c == null && guide != null && guide.Me != nobody && (l.What == What.Login || l.What == What.Open)) c = guide.Me; if (c == null || !caught || guide == null || guide.Me != c) return;      // a logout belongs to whoever is played: a fight in the middle of it isn't won
             if (noClass && !guide.Fits) { c.Build = ""; Choose(true); if (guide == null) return; }                   // a new character's class stands in the log with his second level
-            if (l.What == What.Level) Program.Say("character " + Name(c)); if (l.What == What.Area) { Program.Say("area " + l.Id); keys.AllClosed(); } if (l.What == What.Level || l.What == What.Take || l.What == What.Refund || l.What == What.RefundAll) fileDue = true; guide.Happened(l, live);
+            if (l.What == What.Level) Program.Say("character " + Name(c)); if (l.What == What.Area) { Program.Say("area " + l.Id); if (live) { keys.AllClosed(); TreeGone(); } } if (l.What == What.Level || l.What == What.Take || l.What == What.Refund || l.What == What.RefundAll) fileDue = true; guide.Happened(l, live);
         }
         /// <summary>For the diary. Somebody who may be another player stays without a name there.</summary>
         static string Name(Character c) { return (c.Mine ? c.Name : "?") + " " + c.Class + " level " + c.Level; }
@@ -106,10 +106,10 @@ namespace BuildGuide
         /// <summary>The guide for whoever is played now. A new one first gets the old lines about that character. anew: the facts about him may have changed.</summary>
         void Choose(bool anew)
         {
-            if (!caught) return; Character c = looking || roster.Current == null ? set.Build.Length > 0 ? Nobody : null : roster.Current; Build b = c == null ? null : BuildOf(c); if (!anew && guide != null && guide.Me == c && guide.Build == b) return;
+            if (!caught) return; Character c = looking || roster.Current == null ? set.Build.Length > 0 ? Nobody : null : roster.Current; Build b = c == null ? null : BuildOf(c); if (!anew && guide != null && guide.Me == c && guide.Build == b) { Kept(); return; }
             Guide g = null; if (b != null) { if (c == nobody) c.Class = b.Class; g = Make(b, c); if (c.Build != b.Id && g.Fits) { c.Build = b.Id; dirty = true; } g.Changed += delegate { if (guide == g) Changed(); }; if (c != nobody) g.Say += delegate(Popup x) { if (guide == g) PopUp(x); }; }      // the stand-in says nothing: the first real character would hear it all again
-            bool other = guide == null || g == null || guide.Me != g.Me || guide.Build != g.Build; guide = g; offer = null; fileDue = true; if (other) { waiting.Clear(); pops.Clear(); } if (c != null && c.Mine && c.Name.Length > 0 && set.Character != c.Name) { set.Character = c.Name; set.Save(); }
-            if (other && c != null) { Program.Say("character " + Name(c)); if (b != null) Program.Say("build " + b.Id); } foreach (KeyValuePair<string, KeyValuePair<DateTime, PobFile>> s in new List<KeyValuePair<string, KeyValuePair<DateTime, PobFile>>>(strangers)) FromPob(s.Key, s.Value.Key, s.Value.Value, false); Changed();
+            bool other = guide == null || g == null || guide.Me != g.Me || guide.Build != g.Build; guide = g; Ready(); offer = null; fileDue = true; if (other) { waiting.Clear(); pops.Clear(); } if (c != null && c.Mine && c.Name.Length > 0 && set.Character != c.Name) { set.Character = c.Name; set.Save(); }
+            if (other && c != null) { Program.Say("character " + Name(c)); if (b != null) Program.Say("build " + b.Id); } foreach (KeyValuePair<string, KeyValuePair<DateTime, PobFile>> s in new List<KeyValuePair<string, KeyValuePair<DateTime, PobFile>>>(strangers)) FromPob(s.Key, s.Value.Key, s.Value.Value, false); Changed(); Kept();
         }
         Guide Make(Build b, Character c) { Guide g = new Guide(b, c, delegate { return DateTime.Now; }); foreach (LogLine l in roster.LinesOf(c)) g.Happened(l, false); g.Beat(); return g; }
         /// <summary>His choice for this character. Without one: the build for that class, then the one he chose last. Nothing before he has chosen once: the first page tells him what the program reads.</summary>
@@ -147,14 +147,14 @@ namespace BuildGuide
         void Beat()
         {
             double now = Clock; IntPtr f = Native.Front(); if (f != game && Native.IsGame(f)) GameIs(f); else if (now - gameAt > 1) { gameAt = now; if (!Native.IsGame(game)) GameIs(Native.FindGame()); }
-            Program.Try(Compare); if (guide != null) Program.Try(guide.Beat); Visible(f, now); if (asking.Length > 0 && (now - askedAt > 12 || !overlay.Up)) AskKey("");      // he went on playing instead
+            Program.Try(Compare); if (guide != null) Program.Try(guide.Beat); Ready(); Tidy(now); Visible(f, now); if (asking.Length > 0 && (now - askedAt > 12 || !overlay.Up)) AskKey("");      // he went on playing instead
             Release(); Shown(); if (now - topAt > 2) { topAt = now; if (overlay.Up && !Native.IsOurs(f)) overlay.KeepOnTop(); } if (now - drawnAt > 30) { drawnAt = now; overlay.Redraw(); }      // "3 minutes ago" gets older too
             if (caught && log == null && now - searchedAt > 3) FindLog(); if (log != null && (caught || log.State.Length > 0)) { SayLog(log.State); if (!caught && now - followedAt > 5) Caught(); } if (dirty && now - savedAt > 1) { dirty = false; savedAt = now; Save(); } if (fileDue && now - wroteAt > 3) WriteFile(false);
         }
         void Save() { if (roster != null) roster.SaveAll(); if (nobody != null && !looking && nobody.Marks.Count > 0) Settings.Write(Path.Combine(Program.Folder, "by hand.json"), nobody.Write()); }
         void GameIs(IntPtr g)
         {
-            if (g == game) return; game = g; if (g == IntPtr.Zero) { hides = false; if (log != null) log.GameRuns = false; waiting.Clear(); pops.Clear(); Program.Say("the game is gone"); overlay.Redraw(); return; }
+            if (g == game) return; game = g; if (g == IntPtr.Zero) { hides = false; if (log != null) log.GameRuns = false; waiting.Clear(); pops.Clear(); keys.AllClosed(); TreeGone(); Program.Say("the game is gone"); overlay.Redraw(); return; }
             if (log != null) log.GameRuns = true; hides = Native.HidesItsKeys(g); Rectangle a = Native.AreaOf(g); Program.Say("game found: " + a.Width + "x" + a.Height + "@" + a.X + "," + a.Y + ", window class " + Native.ClassOf(g) + ", hides its keys " + (hides ? "yes" : "no")); if (hides) Open(true); if (caught && set.LogFile.Length == 0) FindLog(); overlay.Redraw();      // with two installations the one that has just started has the newest log
         }
 
@@ -162,11 +162,11 @@ namespace BuildGuide
         // It belongs to the game: while the game is closed, minimised or behind another window it goes away, and comes back by itself.
         // Called by hand (F5, tray, second start), it comes anyway and stays until he goes to another window. Right after the start (fresh) he
         // wants to see it whatever is in front, until he is in the game for the first time.
-        void Open(bool on) { set.Up = on; called = on; calledAt = Native.Front(); unseenAt = Clock; if (on != overlay.Up) Appear(on); if (openItem != null) openItem.Checked = on; }
+        void Open(bool on) { overlay.Stay(); set.Up = on; called = on; calledAt = Native.Front(); unseenAt = Clock; if (on != overlay.Up) Appear(on); if (openItem != null) openItem.Checked = on; }
         void Appear(bool on) { overlay.Appear(on); Program.Say(on ? "overlay up" : "overlay away"); }
         void Visible(IntPtr front, double now)
         {
-            if (called && front != calledAt) called = false; if (front == game && game != IntPtr.Zero) fresh = false; if (fresh || called || Belongs(front)) unseenAt = now; bool on = set.Up && now - unseenAt < 0.4; if (on != overlay.Up) Appear(on);
+            if (called && front != calledAt) called = false; if (front == game && game != IntPtr.Zero) fresh = false; if (fresh || called || Belongs(front)) unseenAt = now; bool on = (set.Up || overlay.Visiting) && now - unseenAt < 0.4; if (on != overlay.Up) Appear(on);
         }
         bool Belongs(IntPtr front)
         {
@@ -177,7 +177,7 @@ namespace BuildGuide
         void Key(string which)
         {
             Program.Say("key " + which); if (which == "open") { Open(!overlay.Up); return; } if (which == "done") { Done(); return; } if (!overlay.Up) Open(true);
-            if (which == "big") { set.Big = !set.Big; SettingsChanged(); } else { set.Locked = !set.Locked; SettingsChanged(); if (!set.Locked) overlay.Say("Unlocked. Drag it anywhere", Tone.Info, 4); }
+            if (which == "big") overlay.Flip(); else { set.Locked = !set.Locked; SettingsChanged(); if (!set.Locked) overlay.Say("Unlocked. Drag it anywhere", Tone.Info, 4); }
         }
         void Done()
         {
@@ -190,7 +190,7 @@ namespace BuildGuide
         void NewKey(int key)
         {
             string w = asking; if (w.Length == 0) return; if (key == 0) { AskKey(""); return; } string no = Refused(key, w); if (no.Length > 0) { overlay.Say(no, Tone.Warning, 6); AskKey(w); return; }
-            if (w == "bag") set.KeyBag = key; if (w == "skills") set.KeySkills = key; if (w == "sheet") set.KeySheet = key; if (w == "open") set.KeyOpen = key; if (w == "lock") set.KeyLock = key; if (w == "done") set.KeyDone = key; if (w == "big") set.KeyBig = key; AskKey(""); MenuTexts(); SettingsChanged(); overlay.Say(Settings.KeyName(key) + " it is", Tone.Good, 3);
+            if (w == "bag") set.KeyBag = key; if (w == "skills") set.KeySkills = key; if (w == "sheet") set.KeySheet = key; if (w == "tree") set.KeyTree = key; if (w == "open") set.KeyOpen = key; if (w == "lock") set.KeyLock = key; if (w == "done") set.KeyDone = key; if (w == "big") set.KeyBig = key; AskKey(""); MenuTexts(); SettingsChanged(); overlay.Say(Settings.KeyName(key) + " it is", Tone.Good, 3);
         }
         /// <summary>Why this key can't be one of ours, or "".</summary>
         string Refused(int key, string which)
@@ -202,68 +202,135 @@ namespace BuildGuide
 
         // ---- Ctrl+C on an item ------------------------------------------------------------------------------------
         sealed class Offer { public Item Item; public Verdict Verdict; public Popup Popup; } Offer offer;      // the last item that is worth wearing
-        /// <summary>In the background, after the game has put something on the clipboard. Chat text and the like is dropped here.</summary>
-        void ReadItem()
+        /// <summary>In the background, after the game has put something on the clipboard. Chat text and the like is dropped here. mouse: where it was, bag: the inventory was open.</summary>
+        void ReadItem(Point mouse, bool bag)
         {
-            string t = TextCopied(); if (string.IsNullOrEmpty(t) || t.Length > 20000) return; Item item = ItemText.Parse(t); bool foreign = item == null && ItemText.Foreign(t); if (item != null || foreign) OnWindow(delegate { Judge(item); });
+            string t = TextCopied(); if (string.IsNullOrEmpty(t) || t.Length > 20000) return; Item item = ItemText.Parse(t); bool foreign = item == null && ItemText.Foreign(t); if (item != null || foreign) OnWindow(delegate { Judge(item, bag ? SlotAt(mouse) : null); });
         }
-        void Judge(Item item)
+        /// <summary>The slot of the open inventory that lies there, or null. What he copies there he wears.</summary>
+        string SlotAt(Point p) { Rectangle a = Native.AreaOf(game); if (a.IsEmpty) return null; string s = Look.SlotAt(p.X - a.X, p.Y - a.Y, a.Width, a.Height); return string.IsNullOrEmpty(s) ? null : s; }
+        void Judge(Item item, string at)
         {
             if (item == null) { PopUp(Short("language", "Set the game to English", Tone.Info, "The item check only reads English item texts.")); return; } if (guide == null || !guide.Me.Mine) { PopUp(Short("no build", guide == null ? "Choose a build first" : "Is this you?", Tone.Info, guide == null ? "" : "Answer the question in the overlay first.")); return; }
-            Verdict v = ItemCheck.Judge(item, guide); if (v == null) return; Program.Say("item " + v.Word + " | " + (item.Name.Length > 0 ? item.Name : item.Base)); Popup p = v.AsPopup(); p.Now = true; offer = null; if (v.Mine && v.Slot.Length > 0) { Wear(v.Slot, item); guide.Refresh(); }      // the item he wears, perhaps with new runes
+            Verdict v = ItemCheck.Judge(item, guide, at); if (v == null) return; Program.Say("item " + v.Word + " | " + (item.Name.Length > 0 ? item.Name : item.Base)); Popup p = v.AsPopup(); p.Now = true; offer = null; if (v.Mine && v.Slot.Length > 0) { Wear(v.Slot, item); guide.Refresh(); }      // the item he wears, perhaps with new runes
             if ((v.WearIt || v.Unsure) && v.Slot.Length > 0) { offer = new Offer(); offer.Item = item; offer.Verdict = v; offer.Popup = p; if (p.Lines.Count > 2) p.Lines.RemoveRange(2, p.Lines.Count - 2); p.Lines.Add(new PopLine(Kind.Item, (v.WearIt ? "Put it on? Press " : "Do you wear it? Press ") + Settings.KeyName(set.KeyDone), "Then it counts as worn", null)); if (p.Seconds <= 0) p.Seconds = Math.Max(15, set.PopSeconds); } PopUp(p);
         }
-        void Wear(string slot, Item i) { Worn w = new Worn(); w.Slot = slot; w.Text = i.Raw; w.From = Sources.Copy; w.At = DateTime.Now; guide.Me.Gear[slot] = w; dirty = true; }
+        void Wear(string slot, Item i) { GearCheck.Wear(guide.Me, slot, i, Sources.Copy, DateTime.Now); dirty = true; }
         /// <summary>He wears it: from now on other items are compared with this one.</summary>
         void Wears(Offer o)
         {
             offer = null; Wear(o.Verdict.Slot, o.Item); Step s = o.Verdict.Step; if (s != null && guide.StateOf(s) != State.Done) guide.Tick(s, Sources.Copy); guide.Refresh(); if (showing == o.Popup) pops.Clear(); Answer("You wear " + (o.Item.Name.Length > 0 ? o.Item.Name : o.Item.Base), Tone.Good);
         }
 
-        // ---- one picture when he opens a window of the game --------------------------------------------------------
-        // GGG allows one picture for each key he presses. So the only thing that ever takes one is his own key for the inventory, the skills or the character window: one press, one picture. The press that
-        // opens the window gets it a moment later, when everything is drawn. The press that closes it gets it at once, as long as the window is still there: by then he has put on what he wanted to put on.
-        // The picture is read at once and thrown away. Nothing here runs by itself or by a clock.
-        bool glancing, twice; DateTime sawAt; string sawWhat = ""; int missed;      // missed: how often the key was pressed and no window seen, since the last time it was
-        void Glance(string which, bool closes)
+        // ---- one picture when he opens or closes a window of the game -----------------------------------------------
+        // GGG allows one picture for each key he presses. Which presses get one is decided in Keys.cs. Nothing here runs by itself or by a clock, and a picture is read at once and thrown away.
+        // The game takes a closed window away in its next frame, so the picture for the closing press is taken right on the key thread, into memory that lies ready, and only of the part where the window is.
+        volatile bool ready; Film spare; IntPtr[] own; int taken; readonly Worker eye = new Worker("picture"), brain = new Worker("look");      // ready: it is known who plays, with which build. taken: pictures since the start
+        /// <summary>So many milliseconds after the press the window is drawn, also at 30 frames a second. The tree is a whole new screen, so it gets twice the time.</summary>
+        static int Drawn(Tap t) { return t.What == "opens" && (t.Windows & KeyWatch.Tree) != 0 ? 600 : 300; }
+        void Ready() { ready = set.Look && caught && guide != null && guide.Me != nobody && guide.Me.Mine && guide.Fits; }
+        /// <summary>On the key thread.</summary>
+        void Due(Tap t)
         {
-            if (glancing) { twice = true; return; } if (guide == null || guide.Me == nobody || !guide.Me.Mine || !guide.Fits) return; glancing = true; twice = false; Character me = guide.Me; Dictionary<string, List<string>> wanted = Wanted(); IntPtr g = game; bool keep = set.LookKeep; IntPtr[] own = { overlay.Handle, pops.Handle };
-            Behind("look", delegate
+            if (!ready) return; if (!t.Later) { Shoot(t); OnWindow(delegate { Develop(t); }); return; }
+            eye.Do(delegate
             {
-                Seen s = null; Stopwatch w = null; bool aside = false;
-                try
-                {
-                    if (!closes) Thread.Sleep(300); w = Stopwatch.StartNew(); if (Native.Front() != g) return; Bitmap b; if (!closes) ui.Send(delegate { aside = Aside(which, g); }, null); if (aside) Native.NextPictures(2);
-                    try { b = Native.Picture(g, own); } finally { if (aside) OnWindow(delegate { if (overlay.Up) Native.ShowQuietly(overlay.Handle, true); if (pops.Up) Native.ShowQuietly(pops.Handle, true); }); }
-                    if (b != null) using (b) { s = Look.Read(b, wanted); if (keep) Look.Study(b, Path.Combine(Program.Folder, "pictures")); }
-                }
-                finally { long ms = w == null ? 0 : w.ElapsedMilliseconds; OnWindow(delegate { glancing = false; if (s != null && guide != null && guide.Me == me) Saw(which, closes, s, ms); }); }
+                for (int left; !t.Off && (left = Drawn(t) - (int)t.Age) > 0; ) Thread.Sleep(Math.Min(left, 25)); bool aside = false; if (!t.Off && Native.Front() == t.Game) ui.Send(delegate { aside = Aside(t); }, null);
+                try { if (aside) Native.NextPictures(2); if (t.Off) t.Lost = "he pressed another key first"; else if (Native.Front() != t.Game) t.Lost = "the game isn't in front any more"; else Shoot(t); }
+                finally { if (aside) OnWindow(delegate { if (overlay.Up) Native.ShowQuietly(overlay.Handle, true); if (pops.Up) Native.ShowQuietly(pops.Handle, true); }); }
+                OnWindow(delegate { Develop(t); });
             });
         }
-        /// <summary>When one of our windows lies over the window of the game that is to be read, it steps aside while the picture is taken: about a twentieth of a second.</summary>
-        bool Aside(string which, IntPtr g)
+        /// <summary>The one picture for this press. For a closing window only its part of the screen, and what our own windows cover there isn't known then. The window of his DPS meter counts like one of ours.</summary>
+        void Shoot(Tap t)
         {
-            Rectangle a = Native.AreaOf(g); int wide = (int)(a.Height * 0.62); a = new Rectangle(which == "bag" ? a.Right - wide : a.X, a.Y, wide, (int)(a.Height * 0.84)); bool any = false;
-            foreach (Glass w in new Glass[] { overlay, pops }) if (w.Up && w.Bounds.IntersectsWith(a)) { any = true; Native.ShowQuietly(w.Handle, false); } return any;
+            Rectangle a = Native.AreaOf(t.Game); if (a.IsEmpty) { t.Lost = "the game's window is gone"; return; } if (t.Later) own[2] = Native.FindWindow(null, "Party DPS"); Film f = Interlocked.Exchange(ref spare, null); if (f != null && (f.W != a.Width || f.H != a.Height)) { f.Dispose(); f = null; } if (f == null) f = new Film(a.Width, a.Height);
+            t.After = t.Age; bool ok = f.Take(a, t.Later ? new Rectangle(0, 0, a.Width, a.Height) : Part(t.Windows, a.Size), own); t.Took = t.Age - t.After; t.Taken = DateTime.Now; t.No = Interlocked.Increment(ref taken); Program.Say("picture " + t.No + " " + t.Key + " " + t.What); if (ok) t.Film = f; else { f.Dispose(); t.Lost = "Windows didn't give it"; }
         }
+        /// <summary>Where these windows stand: the inventory on the right, skills and character on the left, and of the tree the strip at the top with its title and the points.</summary>
+        static Rectangle Part(int windows, Size s)
+        {
+            if ((windows & KeyWatch.Tree) != 0) return new Rectangle(0, 0, s.Width, (int)(s.Height * 0.153)); int wide = Math.Min(s.Width / 2, (int)Math.Ceiling(s.Height * 0.62)); bool right = (windows & KeyWatch.Bag) != 0, left = (windows & ~KeyWatch.Bag) != 0; int x = left ? 0 : s.Width - wide; return new Rectangle(x, 0, (right ? s.Width : wide) - x, (int)(s.Height * 0.845));
+        }
+        /// <summary>When one of our windows lies over what is to be read, it steps aside while the picture is taken: about a twentieth of a second. Of the tree that is only the title and the points.</summary>
+        bool Aside(Tap t)
+        {
+            Rectangle a = Native.AreaOf(t.Game), p = Part(t.Windows, a.Size), q = Rectangle.Empty; if ((t.Windows & KeyWatch.Tree) != 0) { double u = a.Height / 1440.0; p = new Rectangle((int)(a.Width / 2 - 190 * u), 0, (int)(380 * u), (int)(70 * u)); q = new Rectangle((int)(a.Width - 290 * u), 0, (int)(290 * u), (int)(166 * u)); q.Offset(a.Location); } p.Offset(a.Location);
+            bool any = false; foreach (Glass w in new Glass[] { overlay, pops }) if (w.Up && (w.Bounds.IntersectsWith(p) || w.Bounds.IntersectsWith(q))) { any = true; Native.ShowQuietly(w.Handle, false); } return any;
+        }
+        /// <summary>Reads the picture in the background, one after the other, and throws it away.</summary>
+        void Develop(Tap t)
+        {
+            if (t.Film == null) { Program.Say("no picture for " + t.Key + " " + t.What + ": " + t.Lost); return; } if (guide == null || !ready) { Keep(t.Film); return; } Character me = guide.Me; Dictionary<string, List<string>> wanted = Wanted(); bool keep = set.LookKeep;
+            brain.Do(delegate
+            {
+                Seen s = null; double ms = 0; StringBuilder log = new StringBuilder(); Size z = new Size(t.Film.W, t.Film.H);
+                try { using (Bitmap b = t.Film.Ready(Part(KeyWatch.Bag, z), Part(KeyWatch.Skills, z), Part(KeyWatch.Tree, z))) { Stopwatch w = Stopwatch.StartNew(); s = Look.Read(b, wanted, log); ms = w.Elapsed.TotalMilliseconds; if (keep && (s.Window.Length > 0 || t.What == "opens")) Look.Study(b, Path.Combine(Program.Folder, "pictures")); } }
+                finally { Keep(t.Film); t.Film = null; string doubt = s == null ? "" : Doubt(t, s, log); OnWindow(delegate { if (s != null && guide != null && guide.Me == me) Saw(t, s, ms, doubt); }); }
+            });
+        }
+        /// <summary>The memory lies ready for the next picture as long as a window is open.</summary>
+        void Keep(Film f) { if (f != null && keys.Open(0)) f = Interlocked.Exchange(ref spare, f); if (f != null) f.Dispose(); }
+        double openAt; int cleaned; long tidy = 1L << 40;      // openAt: when a window was last open. cleaned: pictures up to the last cleaning. tidy: bytes in use after it
+        /// <summary>When no window has been open for some seconds, everything that was only there for the pictures goes. Once, in the background, and only when there were some: he plays, and this program has to stay small.</summary>
+        void Tidy(double now)
+        {
+            if (keys.Open(0) || brain.Busy) { openAt = now; return; } if (spare != null) Keep(Interlocked.Exchange(ref spare, null)); if (now - openAt < 8 || taken == cleaned || taken - cleaned < 12 && GC.GetTotalMemory(false) < tidy + (24 << 20)) return;
+            cleaned = taken; brain.Do(Clean);
+        }
+        void Clean() { Look.Rest(); GC.Collect(); tidy = GC.GetTotalMemory(false); using (Process p = Process.GetCurrentProcess()) Program.Say("memory " + (tidy >> 20) + " MB for what I know, " + (p.PrivateMemorySize64 >> 20) + " MB in all, " + (p.WorkingSet64 >> 20) + " MB of them in use, after " + taken + " pictures"); }
         /// <summary>The uniques the build wears around this level, and those he is known to wear: slot, then names.</summary>
         Dictionary<string, List<string>> Wanted()
         {
             Dictionary<string, List<string>> d = new Dictionary<string, List<string>>(); int l = guide.Me.Level; Action<string, string> add = delegate(string slot, string name) { List<string> n; if (!d.TryGetValue(slot, out n)) d[slot] = n = new List<string>(); if (!n.Contains(name)) n.Add(name); };
             foreach (Wear w in guide.Build.Gear) if (w.Unique && !w.RuneOnly && w.Level <= l + 2 && (w.Until == 0 || w.Until >= l - 5)) add(w.Slot, w.Name); foreach (Worn w in guide.Me.Gear.Values) { Item i = ItemText.Parse(w.Text); if (i != null && i.Rarity == "Unique" && i.Name.Length > 0) add(w.Slot, i.Name); } return d;
         }
-        /// <summary>Only what is certain comes here. What he wears is known by its name then; an older text of the same item says more and stays.</summary>
-        void Saw(string which, bool closes, Seen s, long ms)
+
+        // ---- what a picture has shown ------------------------------------------------------------------------------
+        readonly int[] missed = new int[KeyWatch.Windows.Length]; bool invited; readonly HashSet<string> doubts = new HashSet<string>();      // missed: how often the key was pressed and this window not seen, since the last time it was. invited: the Tree page came up by itself since the game's tree is open
+        /// <summary>Which windows are open, as bits of KeyWatch.</summary>
+        static int Windows(Seen s) { int n = 0; foreach (string w in s.Open) n |= w == "inventory" ? KeyWatch.Bag : w == "skills" ? KeyWatch.Skills : w == "sheet" ? KeyWatch.Sheet : w == "tree" ? KeyWatch.Tree : 0; return n; }
+        /// <summary>Only what is certain comes here. Whose windows they are, Roster has to say first: the log may not have named anybody yet, and he has more than one character.</summary>
+        void Saw(Tap t, Seen s, double ms, string doubt)
         {
-            Character me = guide.Me; List<string> news = new List<string>(); if (s.Window.Length == 0) { if (!closes && which == "bag") missed++; Program.Say("look - " + ms + " ms | " + which + (closes ? " closing" : "") + " | " + s.Why); return; } sawAt = DateTime.Now; sawWhat = s.Window; missed = 0; if (!closes && !twice) keys.IsOpen(which);
-            foreach (KeyValuePair<string, string> p in s.Worn)
-            {
-                Worn old; Item i = me.Gear.TryGetValue(p.Key, out old) ? ItemText.Parse(old.Text) : null; if (i != null && i.Name.Replace('’', '\'') == p.Value.Replace('’', '\'')) continue; string kind = null; foreach (Wear w in guide.Build.Gear) if (w.Unique && w.Name == p.Value) kind = kind == null || kind == w.Base ? w.Base : "";      // the same unique can come on two bases: then nobody knows which
-                Worn n = new Worn(); n.Slot = p.Key; n.Text = "Rarity: Unique\n" + p.Value + "\n" + kind; n.From = Sources.Screen; n.At = sawAt; me.Gear[p.Key] = n; news.Add(p.Key + ": " + p.Value);
-            }
-            foreach (GemHave g in s.Gems) { GemHave old = me.Gems.Find(delegate(GemHave x) { return x.Name == g.Name; }); if (old == null || old.Level != g.Level || g.Supports.Count > 0 && string.Join("|", old.Supports.ToArray()) != string.Join("|", g.Supports.ToArray())) news.Add(g.Name + (g.Level > 0 ? " level " + g.Level : "")); if (old != null) { if (g.Supports.Count == 0) g.Supports = old.Supports; if (g.Level == 0) g.Level = old.Level; me.Gems.Remove(old); } g.From = Sources.Screen; g.At = sawAt; me.Gems.Add(g); }
-            foreach (KeyValuePair<string, double> p in s.Stats) { Known old; if (!me.Stats.TryGetValue(p.Key, out old) || old.Value != p.Value) news.Add(Sheet.Name(p.Key) + " " + p.Value); me.Stats[p.Key] = new Known(p.Value, sawAt, Sources.Screen); }
-            string all = string.Join(", ", news.ToArray()); List<string> found = new List<string>(); foreach (KeyValuePair<string, string> p in s.Worn) found.Add(p.Key + "=" + p.Value); if (s.Empty.Count > 0) found.Add("empty: " + string.Join(", ", s.Empty.ToArray())); Program.Say("look " + s.Window + " " + ms + " ms | " + string.Join("; ", found.ToArray()) + " | " + (all.Length > 0 ? "new: " + all : "nothing new") + " | " + s.Why); if (all.Length > 0) { Journal.Write(me, "seen: " + all, Sources.Screen); fileDue = dirty = true; } if (news.Count > 0 || s.Stats.Count > 0) guide.Refresh(); overlay.Redraw();
+            DateTime at = t.Taken; int seen = Windows(s), covers = t.Later ? KeyWatch.Every : (t.Windows & KeyWatch.Tree) != 0 ? KeyWatch.Tree : t.Windows; keys.Shown(t, seen, covers); List<string> news = new List<string>();
+            for (int i = 0; i < missed.Length; i++) if ((seen & 1 << i) != 0) missed[i] = 0; else if (t.What == "opens" && seen == 0 && (t.Windows & 1 << i) != 0) missed[i]++;
+            bool his = seen == 0 || roster.Shown(s, at) && guide != null && guide.Me == roster.Current; if (his && seen != 0) news = Over(s, at, t.What == "holds");      // here it can turn out that he plays the other one
+            string all = string.Join(", ", news.ToArray()); Program.Say("look " + (s.Window.Length > 0 ? s.Window : "-") + " " + ms.ToString("0") + " ms | " + KeyWatch.Called(t.Windows) + (t.What == "opens" ? " opening" : t.What == "closes" ? " closing" : " held") + " | " + Found(s) + " | " + (!his ? "kept: it doesn't fit, the log hasn't said yet who plays" : all.Length > 0 ? "new: " + all : "nothing new") + " | " + s.Why + " | picture " + t.No + ", " + (t.Later ? "" : "at most ") + (t.After + t.Gap).ToString("0") + " ms after the key, taken in " + t.Took.ToString("0") + " ms" + (doubt.Length > 0 ? " | " + doubt : ""));
+            if (his && seen != 0) Taken(all); if ((seen & KeyWatch.Tree) == 0) { if (seen != 0 || (covers & KeyWatch.Tree) != 0) TreeGone(); } else if (guide != null && set.TreeOpen && !invited && keys.Sure(KeyWatch.Tree) && ToSpend(s)) { overlay.Visit("Tree"); if (overlay.Visiting) { invited = true; Program.Say("tree page up by itself"); } }
+            overlay.Redraw();
+        }
+        /// <summary>Takes over what a picture has shown into the character who is played: GearCheck, GemCheck and Quests do that and say what is new. held: a picture for Ctrl, Alt or Shift, points it couldn't read don't take away those that are known.</summary>
+        List<string> Over(Seen s, DateTime at, bool held)
+        {
+            Character me = guide.Me; int seen = Windows(s); List<string> news = new List<string>(); Action<Func<List<string>>> take = delegate(Func<List<string>> f) { Program.Try(delegate { news.AddRange(f()); }); };
+            if ((seen & KeyWatch.Bag) != 0) { take(delegate { return GearCheck.Merge(me, s, guide.Build, at); }); take(delegate { return Quests.Merge(me, s, at); }); me.WornAt = at; if (s.BagSeen) me.BagAt = at; } if ((seen & KeyWatch.Skills) != 0) { take(delegate { return GemCheck.Merge(me, s, at); }); me.SkillsAt = at; } if ((seen & KeyWatch.Tree) != 0 && (s.Points >= 0 || !held)) { me.TreeAt = at; me.TreePoints = s.Points; }
+            foreach (KeyValuePair<string, double> p in s.Stats) { Known old; if (!me.Stats.TryGetValue(p.Key, out old) || old.Value != p.Value) news.Add(Sheet.Name(p.Key) + " " + p.Value); me.Stats[p.Key] = new Known(p.Value, at, Sources.Screen); } return news;
+        }
+        /// <summary>After one or more pictures were taken over. Also without news: that something is still as it was says something too.</summary>
+        void Taken(string news) { dirty = true; if (news.Length > 0) { Journal.Write(guide.Me, "seen: " + news, Sources.Screen); fileDue = true; } Program.Try(guide.Refresh); }
+        /// <summary>Pictures from before the log had named him: now it is clear whose windows they were.</summary>
+        void Kept()
+        {
+            if (guide == null || guide.Me != roster.Current) return; List<string> news = new List<string>(); int n = 0; foreach (KeyValuePair<DateTime, Seen> w in roster.Waiting()) { n++; news.AddRange(Over(w.Value, w.Key, false)); } if (n == 0) return;
+            string all = string.Join(", ", news.ToArray()); Program.Say("taken over now: " + n + " pictures | " + (all.Length > 0 ? "new: " + all : "nothing new")); Taken(all); overlay.Redraw();
+        }
+        /// <summary>Points for one weapon set only count when the build has a point for him now: many keep some of those for good, and the page mustn't come up every time because of them.</summary>
+        bool ToSpend(Seen s) { return s.Points > 0 || s.Points < 0 && guide.PointsToSpend > 0 || s.SetPoints > 0 && guide.Now(9).Exists(delegate(Step x) { return x.Take != null && !x.Take.Out; }); }
+        /// <summary>The game's passive tree is closed: the page that came up with it goes again.</summary>
+        void TreeGone() { invited = false; if (!overlay.Visiting) return; overlay.Leave(); Program.Say("tree page away again"); }
+        /// <summary>For the diary: what stood in the picture.</summary>
+        static string Found(Seen s)
+        {
+            List<string> l = new List<string>(); foreach (KeyValuePair<string, string> p in s.Worn) l.Add(p.Key + "=" + p.Value); foreach (KeyValuePair<string, string> p in s.Bases) l.Add(p.Key + ": " + p.Value); if (s.Empty.Count > 0) l.Add("empty: " + string.Join(", ", s.Empty.ToArray())); if (s.Unsure.Count > 0) l.Add("not known: " + string.Join(", ", s.Unsure.ToArray()));
+            foreach (GemHave g in s.Gems) l.Add(g.Name + " " + (g.Level > 0 ? "level " + g.Level : "level ?") + (g.Set > 0 ? " set " + (g.Set == 3 ? "1+2" : g.Set.ToString()) : "") + (g.Whole ? " (" + string.Join(", ", g.Supports.ConvertAll<string>(GemCheck.Show).ToArray()) + (g.Free > 0 ? (g.Supports.Count > 0 ? ", " : "") + g.Free + " free" : "") + ")" : "")); foreach (BagThing b in s.Bag) l.Add("bag: " + b.Name + (b.Level > 0 ? " level " + b.Level : "") + (b.Count > 1 ? " x" + b.Count : ""));
+            if (s.Window == "tree") l.Add("points " + (s.Points < 0 ? "?" : s.Points.ToString()) + (s.SetPoints < 0 ? "" : ", for weapon sets " + s.SetPoints)); return string.Join("; ", l.ToArray());
+        }
+        /// <summary>When something in the picture couldn't be made out: how close it was, once for each kind of trouble. He sends the diary when something is wrong, and then it has to show why.</summary>
+        string Doubt(Tap t, Seen s, StringBuilder log)
+        {
+            string k = s.Window.Length == 0 ? t.What == "opens" ? "none " + KeyWatch.Called(t.Windows) : "" : s.Window == "tree" ? s.Points < 0 ? "points" : "" : string.Join(",", s.Unsure.ToArray()); foreach (GemHave g in s.Gems) if (g.Level == 0 || !g.Whole || g.Supports.Contains("?")) k += "|" + g.Name + g.Level + g.Whole + string.Join(",", g.Supports.ToArray());
+            if (k.Length == 0 || doubts.Count > 40 || !doubts.Add(k)) return ""; List<string> l = new List<string>(); foreach (string x in log.ToString().Split('\n')) { string y = x.Trim(); if ((y.Contains(" ?") || s.Window.Length == 0 && y.Length > 0) && l.Count < 9) l.Add(y.Length > 170 ? y.Substring(0, 170) : y); } return l.Count == 0 ? "" : "why: " + string.Join(" / ", l.ToArray());
         }
 
         // ---- Path of Building ------------------------------------------------------------------------------------
@@ -368,7 +435,7 @@ namespace BuildGuide
         bool inRun, rings;
         public void SettingsChanged()
         {
-            if (set.PopSound != rings) { rings = set.PopSound; if (rings) Program.Try(Ding.Play); } set.Save(); if (log != null) log.TalkSince = set.TalkAt; OnlineOrNot(); overlay.ApplyLock(); MenuTexts(); if (set.Up != overlay.Up && set.Up) Open(true); if (set.LogFile != logWanted) { logWanted = set.LogFile; searchedAt = -10; FindLog(); } pob.Use(PobFolder()); if (set.WithWindows != inRun) Autostart(); if (set.GameFile && written.Length == 0) fileDue = true; if (!set.Pops) waiting.Clear(); overlay.Redraw();
+            if (set.PopSound != rings) { rings = set.PopSound; if (rings) Program.Try(Ding.Play); } set.Save(); Guide.Tips = set.Tips; Ready(); if (log != null) log.TalkSince = set.TalkAt; OnlineOrNot(); overlay.ApplyLock(); MenuTexts(); if (set.Up != overlay.Up && set.Up) Open(true); if (set.LogFile != logWanted) { logWanted = set.LogFile; searchedAt = -10; FindLog(); } pob.Use(PobFolder()); if (set.WithWindows != inRun) Autostart(); if (set.GameFile && written.Length == 0) fileDue = true; if (!set.Pops) waiting.Clear(); overlay.Redraw();
         }
         /// <summary>One entry for this user, no administrator needed. Started that way the program stays out of sight until the game is open.</summary>
         void Autostart()
@@ -396,16 +463,22 @@ namespace BuildGuide
             {
                 List<Sight> l = new List<Sight>(); Character me = Me; bool plays = game != IntPtr.Zero; Action<string, string, bool, string, string> add = delegate(string id, string name, bool good, string state, string hint) { Sight s = new Sight(); s.Id = id; s.Name = name; s.Good = good; s.State = state; s.Hint = good ? "" : hint; l.Add(s); };
                 DateTime at = log == null ? DateTime.MinValue : log.LastLineAt; if (log != null && at == DateTime.MinValue && File.Exists(log.Path)) at = File.GetLastWriteTime(log.Path); string last = at == DateTime.MinValue ? "No line yet" : "Last line " + Ago(at);
-                add("log", "The game's log", LogState.Length == 0 && plays, LogState == Reading ? Reading : plays ? last : "The game isn't open. " + last, LogState == Reading ? "" : LogState);
+                add("log", "The game’s log", LogState.Length == 0 && plays, LogState == Reading ? Reading : plays ? last : "The game isn't open. " + last, LogState == Reading ? "" : LogState);
                 if (caught && log != null) add("check", "Double check", roster.CheckedAt != DateTime.MinValue && roster.Doubt.Length == 0, roster.CheckedAt == DateTime.MinValue ? "Not yet" : roster.CheckSaid + ", " + Ago(roster.CheckedAt), roster.Doubt);
                 const string Where = "“Output Dialogue To Chat” in the game: Options, UI, near the bottom."; if (log != null) add("talk", "What people say", log.TalkOn, log.TalkOn ? "On" : log.TalkOff ? "Off: nobody’s words reach the log" : set.TalkDone ? "You switched it on. Nobody has spoken yet" : "Nobody has spoken yet", log.TalkOff && set.TalkDone ? "Look again, was it saved? " + Where : log.TalkOff ? "Switch on " + Where + " Then most quests tick themselves." : set.TalkDone ? "" : "Is this on? " + Where + " Then most quests tick themselves.");
-                DateTime saw = sawAt; string what = sawWhat; if (me != null && saw == DateTime.MinValue) foreach (Worn w in me.Gear.Values) if (w.From == Sources.Screen && w.At > saw) { saw = w.At; what = "inventory"; }      // from an earlier evening
-                add("look", "Your inventory", set.Look && saw != DateTime.MinValue, !set.Look ? "Off" : saw != DateTime.MinValue ? (what == "sheet" ? "Character window" : what == "skills" ? "Skills" : "Inventory") + " seen " + Ago(saw) : "Not seen yet", !set.Look ? "Switch it on, then opening your inventory shows what you wear." : missed > 1 ? "You pressed " + Settings.KeyName(set.KeyBag) + ", but no inventory was seen. Choose your own key for it in Settings." : "Press " + Settings.KeyName(set.KeyBag) + " in the game once, then gear ticks itself.");
-                add("pob", "Path of Building", me != null && me.PobFile.Length > 0, PobState, "Press Import there once: gear, runes, gems, points, quests and resistances are right at once. Nothing to save.");
-                bool there = fileState.StartsWith("written", StringComparison.Ordinal), picked = there && string.Equals(written, set.Picked, StringComparison.OrdinalIgnoreCase); add("file", "Points on the game's tree", set.GameFile && picked, GameFileState, !set.GameFile ? "" : there ? "Pick “" + Path.GetFileNameWithoutExtension(written) + "” once in the game's passive tree, then it marks your next points." : "");
+                add("look", "Your game windows", set.Look && me != null && me.WornAt != DateTime.MinValue && me.SkillsAt != DateTime.MinValue, !set.Look ? "Off" : WhatSeen(me), !set.Look ? "Switch on “Look at my game windows”, then gear, gems and points tick themselves." : me == null || me.WornAt == DateTime.MinValue ? Once(0, "inventory", set.KeyBag, "gear ticks itself") : Once(1, "skills window", set.KeySkills, "gems tick themselves"));
+                add("pob", "Path of Building", me != null && me.PobFile.Length > 0, PobState, "Press Import in Path of Building once: gear, runes, gems, points, quests and resistances are right at once. Nothing to save.");
+                bool there = fileState.StartsWith("written", StringComparison.Ordinal), picked = there && string.Equals(written, set.Picked, StringComparison.OrdinalIgnoreCase); add("file", "Points on the game’s tree", set.GameFile && picked, GameFileState, !set.GameFile ? "" : there ? "Pick “" + Path.GetFileNameWithoutExtension(written) + "” once in the game’s passive tree, then it marks your next points." : "");
                 if (Disk.Failed) add("save", "Your progress", false, "Can't be saved", "Windows doesn't let the program write into its folder. Is the disk full?"); return l;
             }
         }
+        /// <summary>"Inventory 2 minutes ago, skills 3 hours ago. Not yet: character, tree".</summary>
+        static string WhatSeen(Character me)
+        {
+            if (me == null) return "Nothing seen yet"; DateTime sheet = DateTime.MinValue; Known k; foreach (string x in new string[] { "str", "dex", "int", "fire", "cold", "lightning", "chaos" }) if (me.Stats.TryGetValue(x, out k) && k.From == Sources.Screen && k.At > sheet) sheet = k.At; DateTime[] at = { me.WornAt, me.SkillsAt, sheet, me.TreeAt }; string[] name = { "inventory", "skills", "character", "tree" };
+            List<string> yes = new List<string>(), no = new List<string>(); for (int i = 0; i < 4; i++) if (at[i] == DateTime.MinValue) no.Add(name[i]); else yes.Add(name[i] + " " + Ago(at[i])); if (yes.Count == 0) return "Nothing seen yet"; string s = string.Join(", ", yes.ToArray()); return char.ToUpperInvariant(s[0]) + s.Substring(1) + (no.Count > 0 ? ". Not yet: " + string.Join(", ", no.ToArray()) : "");
+        }
+        string Once(int window, string name, int key, string then) { return missed[window] > 1 ? "You pressed " + Settings.KeyName(key) + ", but no " + name + " was seen. Choose your own key for it in Settings." : "Press " + Settings.KeyName(key) + " in the game once, then " + then + "."; }
         public string LogState { get { return hides ? "PoE2 runs as administrator, so Windows hides its keys from this program. Start PoE2 the normal way." : logState; } }
         /// <summary>"": nobody yet, only to look at a build.</summary>
         public void UseCharacter(string name) { if (!caught) return; looking = name.Length == 0; if (!looking) roster.Use(name); Choose(false); }
@@ -416,6 +489,15 @@ namespace BuildGuide
         {
             if (leaving) return; leaving = true; Program.Say("quit"); beat.Stop(); set.Save(); Program.Try(Save); keys.Stop(); pob.Stop(); if (log != null) { Program.Say(log.Report()); log.Dispose(); } if (roster != null) Program.Try(roster.Finish); tray.Visible = false; tray.Dispose(); ExitThread();
         }
+    }
+
+    /// <summary>One thread for all jobs of one kind, one after the other. A new thread for each picture would take memory that comes back late.</summary>
+    sealed class Worker
+    {
+        readonly Queue<Action> jobs = new Queue<Action>(); volatile bool busy; public bool Busy { get { return busy; } }
+        public Worker(string name) { Thread t = new Thread(Run, 512 * 1024); t.IsBackground = true; t.Name = name; t.Start(); }
+        public void Do(Action a) { lock (jobs) { jobs.Enqueue(a); busy = true; Monitor.Pulse(jobs); } }
+        void Run() { while (true) { Action a; lock (jobs) { while (jobs.Count == 0) { busy = false; Monitor.Wait(jobs); } a = jobs.Dequeue(); } Program.Try(a); } }
     }
 
     static class Program

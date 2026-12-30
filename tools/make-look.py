@@ -35,8 +35,8 @@ def tile(p, iw, ih, w, h):
     y, x = (h - ih) * S // 2, (w - iw) * S // 2; o[y:y + ih * S, x:x + iw * S] = q; return o[..., :3] + (1 - o[..., 3:]) * DARK
 
 base, uni = load(DATA + 'base_items.json'), load(DATA + 'uniques.json'); extra = {i['nameEn']: i for i in load(CAT + 'catalog.json')['items'] if i['kind'] == 'unique'}
-out = [struct.pack('<4sBB', b'LOOK', 1, S)]; total = 0; body = []
-def text(s): b = s.encode('utf-8'); return struct.pack('<B', len(b)) + b
+out = [struct.pack('<4sBB', b'LOOK', 1, S)]; total = 0; body = []; gone = []
+def text(s): b = s.encode('utf-8'); n = len(b); return (bytes([n]) if n < 128 else bytes([n & 127 | 128, n >> 7])) + b
 for name, w, h, bc, uc in GROUPS:
     rows = []; seen = {}
     for v in uni.values():
@@ -49,12 +49,14 @@ for name, w, h, bc, uc in GROUPS:
         key = (p, v['name']); 
         if key in seen: continue
         seen[key] = 1; rows.append((v['name'], 1, tile(i, iw, ih, w, h)))
+    own = {}      # many bases share one picture: then it has all their names, without those that only the smith makes
     for v in base.values():
-        if v['item_class'] not in bc.split('|') or not v.get('visual_identity'): continue
-        p = files.get(v['visual_identity']['dds_file'].replace('.dds', '.png').lower())
-        if not p or p in seen: continue
-        seen[p] = 1; i = picture(p)
-        if i is not None and v['inventory_width'] <= w and v['inventory_height'] <= h: rows.append((v['name'], 0, tile(i, v['inventory_width'], v['inventory_height'], w, h)))
+        if v['item_class'] in bc.split('|') and v.get('visual_identity'): own.setdefault(v['visual_identity']['dds_file'], []).append(v)
+    for d, l in own.items():
+        p = files.get(d.replace('.dds', '.png').lower()); v = l[0]
+        if not p: gone.append(name + ' ' + v['name']); continue
+        i = picture(p); names = list(dict.fromkeys(x['name'] for x in l if '[DNT' not in x['name'])); names = [n for n in names if not n.startswith(('Runeforged ', 'Runemastered '))] or names
+        if i is not None and names and v['inventory_width'] <= w and v['inventory_height'] <= h: rows.append(('|'.join(names), 0, tile(i, v['inventory_width'], v['inventory_height'], w, h)))
     n = len(rows); across = max(1, min(n, 1024 // (w * S))); down = (n + across - 1) // across; sheet = np.zeros((down * h * S, across * w * S, 3), np.float32) + DARK
     for k, (_, _, t) in enumerate(rows): y, x = k // across * h * S, k % across * w * S; sheet[y:y + h * S, x:x + w * S] = t
     jpg = cv2.imencode('.jpg', np.clip(sheet + .5, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 82, cv2.IMWRITE_JPEG_SAMPLING_FACTOR, cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])[1].tobytes()
@@ -70,4 +72,4 @@ def signs(path, chars, em=64):
         o.append(struct.pack('<Hfbbbb', ord(c), f.getlength(c) / em, x0 - em, y0 - em * 3 // 2, x1 - x0, y1 - y0) + np.clip(a[y0:y1, x0:x1] + .5, 0, 255).astype(np.uint8).tobytes())
     return b''.join(o)
 font = signs(sys.argv[5], "0123456789,/.%+-:LifeShdWarManpitRgc") + signs(sys.argv[6], "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789':,-()%"); print('font', len(font) // 1024, 'KB unpacked')
-raw = b''.join(out) + struct.pack('<B', len(body)) + b''.join(body) + marks + font; gz = gzip.compress(raw, 9, mtime=0); open(APP + '/data/look.gz', 'wb').write(gz); print(total, 'pictures,', len(gz) // 1024, 'KB')
+raw = b''.join(out) + struct.pack('<B', len(body)) + b''.join(body) + marks + font; gz = gzip.compress(raw, 9, mtime=0); open(APP + '/data/look.gz', 'wb').write(gz); print(total, 'pictures,', len(gz) // 1024, 'KB; bases without a picture:', '; '.join(gone))

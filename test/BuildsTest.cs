@@ -23,7 +23,8 @@ namespace BuildGuide
                 foreach (Step s in b.Steps) foreach (string a in s.Area.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) if (Game.AreaOf(a) == null) Say("area " + a);
                 foreach (Target t in b.Targets) foreach (string k in t.Min.Keys) if (Array.IndexOf(Sheet.All, k) < 0) Say("target " + k);
                 if (b.Respec == null || b.Respec.Needs.Count == 0) Say("no respec");
-                Console.WriteLine("{0}: {1} points, {2} items, {3} gems, {4} steps, {5} targets, {6} plays, {7} needs, {8} notes", b.Name, b.Points.Count, b.Gear.Count, b.Gems.Count, b.Steps.Count, b.Targets.Count, b.Plays.Count, b.Respec.Needs.Count, b.Notes.Count);
+                foreach (FilterTip f in b.Filters) if (f.Name.Length == 0 || f.By.Length == 0 || !f.Link.StartsWith("https://", StringComparison.Ordinal) || f.Note.Length > 90 || f.From < 1 || f.From > 100) Say("loot filter " + f.Name + " " + f.Link);
+                Console.WriteLine("{0}: {1} points, {2} items, {3} gems, {4} steps, {5} targets, {6} plays, {7} needs, {8} notes, {9} loot filters", b.Name, b.Points.Count, b.Gear.Count, b.Gems.Count, b.Steps.Count, b.Targets.Count, b.Plays.Count, b.Respec.Needs.Count, b.Notes.Count, b.Filters.Count);
             }
             Console.WriteLine(bad == 0 ? "OK" : bad + " wrong"); return bad == 0 ? 0 : 1;
         }

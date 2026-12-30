@@ -34,9 +34,14 @@ WHAT IT LEARNS BY ITSELF
 * Everything at once, with one click: keep Path of Building open and press Import there now
   and then. Gear, runes, gems, points, quests and resistances are right 3 seconds later.
   Nothing to save. (Go through a door first, the game gives out new data only then.)
-* What you wear, when you open your inventory (I); gems, when you open your skills (G);
-  resistances and life, when you open your character (C). It looks at one picture each time
-  you press the key, and throws it away.
+* What you wear and quest items in your bag, when you open or close your inventory (I);
+  skills with levels, supports and empty sockets (G); resistances and life (C); points to
+  spend on the passive tree (P). It says what is wrong or missing and what to put where.
+  It looks at one picture for each key you press (these keys, Esc, or Ctrl, Alt and Shift
+  while the window is open) and throws it away. GGG doesn't allow more. So what you change
+  with the mouse is seen when you close the window.
+* The Tree page comes up by itself with the game's passive tree while you have points to
+  spend. Settings has a switch for it, and one for the tips about areas and quest items.
 * Settings, "What I see" shows how fresh all that is, and what you can do.
 * Something wrong? A point: click it in the Tree tab. A step: tab Now, "All", "Not done".
 * Next points on the game's own tree: pick "Build Guide <your character>" once in the build

@@ -1,0 +1,71 @@
+{
+ "gloomswarm": [
+  {
+   "name": "NeverSink Semi-Strict",
+   "by": "NeverSink",
+   "link": "https://www.pathofexile.com/item-filter/ER174xSj",
+   "note": "NeverSink’s tip for beginners, good for levelling",
+   "from": 1
+  },
+  {
+   "name": "NeverSink Strict",
+   "by": "NeverSink",
+   "link": "https://www.pathofexile.com/item-filter/XjNoVxsq",
+   "note": "From your first maps. Too early it hides trial keys",
+   "from": 65
+  },
+  {
+   "name": "Your own from FilterBlade",
+   "by": "NeverSink",
+   "link": "https://www.filterblade.xyz/?game=Poe2",
+   "note": "Fitted to your character. Export it again after patches",
+   "from": 80
+  }
+ ],
+ "shadow": [
+  {
+   "name": "NeverSink Semi-Strict",
+   "by": "NeverSink",
+   "link": "https://www.pathofexile.com/item-filter/ER174xSj",
+   "note": "NeverSink’s tip for beginners, good for levelling",
+   "from": 1
+  },
+  {
+   "name": "NeverSink Strict",
+   "by": "NeverSink",
+   "link": "https://www.pathofexile.com/item-filter/XjNoVxsq",
+   "note": "From your first maps. Too early it hides trial keys",
+   "from": 65
+  },
+  {
+   "name": "Your own from FilterBlade",
+   "by": "NeverSink",
+   "link": "https://www.filterblade.xyz/?game=Poe2",
+   "note": "Fitted to your character. Export it again after patches",
+   "from": 80
+  }
+ ],
+ "monk": [
+  {
+   "name": "NeverSink Semi-Strict",
+   "by": "NeverSink",
+   "link": "https://www.pathofexile.com/item-filter/ER174xSj",
+   "note": "NeverSink’s tip for beginners, good for levelling",
+   "from": 1
+  },
+  {
+   "name": "NeverSink Strict",
+   "by": "NeverSink",
+   "link": "https://www.pathofexile.com/item-filter/XjNoVxsq",
+   "note": "From your first maps. Too early it hides trial keys",
+   "from": 65
+  },
+  {
+   "name": "Your own from FilterBlade",
+   "by": "NeverSink",
+   "link": "https://www.filterblade.xyz/?game=Poe2",
+   "note": "Fitted to your character. Export it again after patches",
+   "from": 80
+  }
+ ]
+}

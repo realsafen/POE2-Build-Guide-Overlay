@@ -215,7 +215,7 @@ namespace BuildGuide
 
             if (f.Level > c.Level && at > c.LevelAt) { c.Level = f.Level; c.LevelAt = at; } if (f.Ascendancy.Length > 0 && (c.Class.Length == 0 || c.Class == f.Class)) c.Class = Game.AscendancyName(f.Ascendancy); else if (c.Class.Length == 0) c.Class = f.Class;
             if (f.Gear.Count > 0) { foreach (string slot in Slots.All) { Worn old; if (c.Gear.TryGetValue(slot, out old) && old.At <= when) c.Gear.Remove(slot); } foreach (Worn w in f.Gear) if (!c.Gear.ContainsKey(w.Slot)) { Worn x = new Worn(); x.Slot = w.Slot; x.Text = w.Text; x.From = Sources.Pob; x.At = when; c.Gear[w.Slot] = x; } }
-            if (f.Gems.Count > 0) { List<GemHave> all = new List<GemHave>(); foreach (GemHave g in c.Gems) if (g.At > when) all.Add(g); foreach (GemHave g in f.Gems) { bool newer = false; foreach (GemHave h in all) if (h.At > when && h.Name == g.Name) newer = true; if (newer) continue; GemHave x = new GemHave(); x.Name = g.Name; x.Level = g.Level; x.Quality = g.Quality; x.Set = g.Set; x.Supports = new List<string>(g.Supports); x.From = Sources.Pob; x.At = when; all.Add(x); } c.Gems = all; }
+            if (f.Gems.Count > 0) c.Gems = GemCheck.Import(c.Gems, f.Gems, when);
             // only gear was imported: without the tree the numbers are wrong
             if (pts.Count > 0 || f.Level < 3) foreach (KeyValuePair<string, double> s in f.Stats) { Known old; if (!c.Stats.TryGetValue(s.Key, out old) || old.At <= when) c.Stats[s.Key] = new Known(s.Key == "fire" || s.Key == "cold" || s.Key == "lightning" ? Resistance(f, s.Key, c) : s.Value, when, Sources.Pob); }
 

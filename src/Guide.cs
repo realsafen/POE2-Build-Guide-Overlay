@@ -38,7 +38,7 @@ namespace BuildGuide
         }
         public readonly Build Build; public readonly Character Me; public readonly List<Step> Steps;
         // the guide's own notes among the pop-ups in Me.Shown: areas he has been to, areas since the last town, rewards that were counted, rewards nobody knows the quest of, "not done after all", seconds of play when a level or a step came up ...
-        const string Been = "been:", Trip = "trip:", Paid = "paid:", Ask = "ask:", Not = "not:", With = "with:", Unsure = "late:", Yes = "yes:", Played = "play:", Up = "up:", Came = "came:", Given = "given:", Thanks = "thanks:", Likely = "likely:", Ready = "ready:", There = "was:", Seen = "import:", Wait = "wait:", Free = "free:", Told = "told:"; const int Young = 3, Gap = 5, Grown = 65; const double Enough = 300, Pause = 180;      // up to level 3 there is nothing to ask. A gap of more than 5 levels is asked about, a smaller one gives a summary. Enough: seconds of play after which a step that nobody can check steps aside. Pause: so much counts at most between two lines
+        const string Been = "been:", Trip = "trip:", Paid = "paid:", Ask = "ask:", Not = "not:", With = "with:", Unsure = "late:", Yes = "yes:", Played = "play:", Up = "up:", Came = "came:", Given = "given:", Thanks = "thanks:", Likely = "likely:", Ready = "ready:", There = "was:", Seen = "import:", Wait = "wait:", Free = "free:", Told = "told:", Had = "had:", Held = "held:", Fought = "fought:", Sheeted = "sheet:", Tip = "tip:", Put_ = "away:", Noted = "note:"; const int Young = 3, Gap = 5, Grown = 65; const double Enough = 300, Pause = 180;      // up to level 3 there is nothing to ask. A gap of more than 5 levels is asked about, a smaller one gives a summary. Enough: seconds of play after which a step that nobody can check steps aside. Pause: so much counts at most between two lines
         string Note(string kind) { foreach (string x in Me.Shown) if (x.StartsWith(kind, StringComparison.Ordinal)) return x; return null; }
         bool Remember(string note) { if (Me.Shown.Contains(note)) return false; Me.Shown.Add(note); return true; }
         /// <summary>false: this character has another class than the build needs. A class that isn't known yet is no reason to complain.</summary>
@@ -77,18 +77,48 @@ namespace BuildGuide
         // ---- how far everything is ------------------------------------------------------------------------------------
         void Work()
         {
-            long s = Me.Level * 31L + Me.Points.Count * 1009L + Me.Refunds.Count * 100003L + Me.Marks.Count * 10000019L + Me.QuestPoints * 7919L + Me.Shown.Count * 65537L + Me.PointsAt.Ticks + Me.LevelAt.Ticks * 3 + Me.AreaAt.Ticks * 5 + (Me.PointsWhole ? 1 : 0) + Me.Class.Length * 13L; if (!stale && s == stamp) return;      // another guide may have been in charge of the same character meanwhile
-            stale = false; stamp = s; later.Clear(); unseen.Clear(); done = 0; spend = -1; Places(); bool fits = Fits, again; int rounds = 0; State[] was = new State[bound.Count];
+            long s = Me.Level * 31L + Me.Points.Count * 1009L + Me.Refunds.Count * 100003L + Me.Marks.Count * 10000019L + Me.QuestPoints * 7919L + Me.Shown.Count * 65537L + Me.PointsAt.Ticks + Me.LevelAt.Ticks * 3 + Me.AreaAt.Ticks * 5 + Me.TreeAt.Ticks * 7 + (Me.PointsWhole ? 1 : 0) + Me.Class.Length * 13L; if (!stale && s == stamp) return;      // another guide may have been in charge of the same character meanwhile
+            stale = false; stamp = s; later.Clear(); unseen.Clear(); otherwise.Clear(); done = 0; spend = -1; Places(); bool fits = Fits, again; int rounds = 0; State[] was = new State[bound.Count];
             do
             {
                 bool had = begun; for (int i = 0; i < was.Length; i++) was[i] = state[ids[bound[i].After].Order]; Crown(); foreach (Step x in Steps) if (x.Take == null && x.Kind != Kind.Trial && x.Gem == null && x.Kind != Kind.Change) state[x.Order] = Plain(x);
                 gate = Missing().Count == 0; Points(); foreach (Step x in Steps) if (x.Gem != null || x.Kind == Kind.Change) state[x.Order] = Plain(x); again = had != begun; for (int i = 0; i < was.Length; i++) again |= was[i] != state[ids[bound[i].After].Order];
             }
             while (again && ++rounds < 5);      // once more when something moved that others wait for: the helmet waits for a point, a point for the chest. Or when the points have just shown that the big change has begun, as after every start of the program: his gear has to know that too
-            List<Step> l = new List<Step>();
-            foreach (Step x in Steps) { State t = state[x.Order]; Step main; if (t == State.Done) done++; if (!begun && mates.TryGetValue(x, out main) && !Over(state[main.Order])) continue; if (fits && t == State.Now) (Aside(x) ? unseen : l).Add(x); else if (fits && t == State.Later) later.Add(x); }
+            carries.Clear(); foreach (BagThing b in Me.Bag) { QuestItem q = Quests.Now(b, Me, Waiting); if (q != null) carries.Add(new KeyValuePair<BagThing, QuestItem>(b, q)); } List<Step> l = new List<Step>();
+            foreach (Step x in Steps) { State t = state[x.Order]; Step main; if (t == State.Done) done++; if (!begun && mates.TryGetValue(x, out main) && !Over(state[main.Order])) continue; if (fits && t == State.Now) { if (Carried(x)) continue; if (!Aside(x)) l.Add(x); else (Otherwise(x) ? otherwise : unseen).Add(x); } else if (fits && t == State.Later) later.Add(x); }
             l.Sort(delegate(Step x, Step y) { int a = Group(x), b = Group(y), c = a != b ? a.CompareTo(b) : a > 2 ? CameAt(y).CompareTo(CameAt(x)) : 0; return c != 0 ? c : Place(x, a).CompareTo(Place(y, b)); }); int k = 0; for (int i = 0; i < l.Count; i++) { Step w; if (l[i].Take != null && l[i].Take.Trial == 0) l[i] = way[k++]; else if (!begun && words.TryGetValue(l[i], out w)) l[i] = w; else if (l[i] == change) l[i] = Reminded(); } open = Bundle(l);
-            unseen.Sort(delegate(Step x, Step y) { int c = y.Level.CompareTo(x.Level); if (c == 0) c = y.Must.CompareTo(x.Must); return c != 0 ? c : x.Order.CompareTo(y.Order); }); Queue(later); Queue(unseen); for (int i = 0; i < unseen.Count; i++) { Step w; if (!begun && words.TryGetValue(unseen[i], out w)) unseen[i] = w; }
+            unseen.Sort(delegate(Step x, Step y) { int c = y.Level.CompareTo(x.Level); if (c == 0) c = y.Must.CompareTo(x.Must); return c != 0 ? c : x.Order.CompareTo(y.Order); }); Queue(later); Queue(unseen); for (int i = 0; i < unseen.Count; i++) { Step w; if (!begun && words.TryGetValue(unseen[i], out w)) unseen[i] = w; else if (likely.Contains(unseen[i].Id)) unseen[i] = Unused(unseen[i]); }
+            reports = open.Exists(delegate(Step x) { return x.Gem != null; }) ? GemCheck.All(this) : null; for (int i = 0; i < open.Count; i++) if (open[i].Gem != null) open[i] = Plan.Before(open[i].Gem, Build.Gems) ? Swapped(open[i]) : Made(open[i]); else if (Me.Bag.Count > 0 && open[i].Id.StartsWith("gems-", StringComparison.Ordinal)) open[i] = Handy(open[i]); reports = null;
+        }
+        /// <summary>A picture has shown that it isn’t done: another thing is in this place, or his gems are lower. Then it isn’t "not checked", the notices say it.</summary>
+        readonly List<Step> otherwise = new List<Step>();
+        bool Otherwise(Step s)
+        {
+            if (s.Wear != null) { if (s.Wear.RuneOnly || !s.Wear.Unique || Me.LookedAt.Count == 0) return false; string family = Family(s.Wear.Slot); bool any = false; foreach (string slot in Slots.All) if (Family(slot) == family) { if (!Me.LookedAt.ContainsKey(slot) && (slot == s.Wear.Slot || Me.Gear.ContainsKey(slot))) return false; any |= slot == s.Wear.Slot; } return any; }
+            int want; return s.Id.StartsWith("gems-", StringComparison.Ordinal) && int.TryParse(s.Do.Substring(Bare(s.Do).Length), out want) && Lower(s, want).Count > 0;
+        }
+        /// <summary>The attacks of the build that were seen with a lower level.</summary>
+        List<GemHave> Lower(Step s, int want) { List<GemHave> l = new List<GemHave>(); if (Me.Gems.Count > 0) foreach (GemPlan g in Build.Gems) if (g.Level <= s.Level && (g.Until == 0 || g.Until >= s.Level) && Attack(g.Name)) foreach (GemHave h in Me.Gems) if (h.Level > 0 && h.Level < want && Same(h.Name) == Same(g.Name)) l.Add(h); return l; }
+        /// <summary>The boss is dead, but his thing counts only when it was used: then that is what the step says.</summary>
+        Step Unused(Step s) { if (Array.IndexOf(InBag, s.Id) < 0) return s; QuestItem q = Quests.ForStep(s.Id); if (q == null || q.Text.Length == 0) return s; Step n = Copy(s); n.Do = Plan.Nice(q.Text); n.How = new List<string>(); n.How.Add("Killing the boss isn’t enough. Only then it counts."); return n; }
+        /// <summary>"Raise both main gems to level 4", and the gem for it is in his bag.</summary>
+        Step Handy(Step s) { int want; if (!int.TryParse(s.Do.Substring(Bare(s.Do).Length), out want)) return s; BagThing b = Me.Bag.Find(delegate(BagThing x) { return x.Id == "uncut skill" && x.Level >= want; }); if (b == null) return s; Step n = Copy(s); n.How.Insert(0, "An Uncut Skill Gem (Level " + b.Level + ") is in your bag."); return n; }
+        List<GemReport> reports;      // only while the list is made
+        GemReport Report(GemPlan p) { return (reports == null ? null : reports.Find(delegate(GemReport r) { return r.Plan == p; })) ?? GemCheck.Of(p, this); }
+        /// <summary>"Add Herald of Ice": the uncut gem with the level the build wants now, and whether there is one in his bag.</summary>
+        Step Made(Step s)
+        {
+            Cut c = Report(s.Gem).Cut; if (c == null || c.Level == 0 || s.How.Count == 0 || !s.How[0].StartsWith("Make it from ", StringComparison.Ordinal)) return s; string id = c.Kind == "Uncut Spirit Gem" ? "uncut spirit" : "uncut skill"; int want = Math.Max(c.Level, c.Want); BagThing best = null;
+            foreach (BagThing b in Me.Bag) if (b.Id == id && b.Level >= c.Level && b.Level <= 20 && Game.GemLevels[b.Level] <= Me.Level && (best == null || Math.Abs(b.Level - want) < Math.Abs(best.Level - want))) best = b;
+            string line = c.Line + "." + (best == null ? "" : best.Level == want ? " There is one in your bag." : " One of level " + best.Level + " is in your bag."); if (line == s.How[0]) return s; Step n = Copy(s); n.How[0] = line; return n;
+        }
+        static Step Copy(Step s) { Step n = new Step(); n.Id = s.Id; n.Kind = s.Kind; n.Level = s.Level; n.Order = s.Order; n.Do = s.Do; n.Why = s.Why; n.How = new List<string>(s.How); n.Must = s.Must; n.Area = s.Area; n.AreaLevel = s.AreaLevel; n.Act = s.Act; n.Points = s.Points; n.Spirit = s.Spirit; n.Ascendancy = s.Ascendancy; n.Bonus = s.Bonus; n.After = s.After; n.Take = s.Take; n.Wear = s.Wear; n.Gem = s.Gem; return n; }
+        /// <summary>The supports as he really has them, when they were seen: what goes out and what comes in.</summary>
+        Step Swapped(Step s) { string plan = Plan.Swap(s.Gem, Build.Gems), real = Change(s); if (real == plan || real.Length == 0) return s; Step n = Copy(s); if (plan.Length > 0 && n.How.Count > 0 && n.How[0] == plan) n.How[0] = real; else n.How.Insert(0, real); return n; }
+        string Change(Step s)
+        {
+            GemReport r = Report(s.Gem); if (r != null && r.Known) { List<string> a = new List<string>(), b = new List<string>(); foreach (GemNote n in r.Notes) if (n.Kind == "swap" || n.Kind == "add" || n.Kind == "out") { if (n.Out.Length > 0 && !a.Contains(n.Out)) a.Add(n.Out); if (n.In.Length > 0 && !b.Contains(n.In)) b.Add(n.In); } if (a.Count + b.Count > 0) return Plan.Swap(a, b); } return Plan.Swap(s.Gem, Build.Gems);
         }
         /// <summary>What has to wait for another step stands behind it: first the helmet, then the point that needs it.</summary>
         void Queue(List<Step> l) { foreach (Step s in bound) { int i = l.IndexOf(s), k = i < 0 ? -1 : l.FindIndex(delegate(Step x) { return x.Id == s.After; }); if (k > i) { l.Insert(k + 1, s); l.RemoveAt(i); } } }
@@ -115,11 +145,11 @@ namespace BuildGuide
         }
         /// <summary>What has to be done before it isn't settled yet: not done, not skipped, and nothing newer has taken its place.</summary>
         bool Unsettled(string after, out Step first) { first = null; return after.Length > 0 && ids.TryGetValue(after, out first) && !Over(state[first.Order]); }
-        /// <summary>It has to wait for another step, but never for ever: what nobody can check counts as done once it has stepped aside. The point of a trial doesn't come any more when he skipped the trial or has spent its points on something else, and when nobody can check the trial he probably has it.</summary>
+        /// <summary>It has to wait for another step, but never for ever: what nobody can check counts as done once it has stepped aside, unless a picture has shown that it isn’t. The point of a trial doesn't come any more when he skipped the trial or has spent its points on something else, and when nobody can check the trial he probably has it.</summary>
         bool Waits(Step s) { return Waits(s.After); }
         bool Waits(string after)
         {
-            Step x; if (!Unsettled(after, out x)) return false; if (state[x.Order] == State.Later && x.Take != null && x.Take.Trial > 0 && x.Take.Trial <= trials.Count) { x = trials[x.Take.Trial - 1]; if (Over(state[x.Order])) return state[x.Order] != State.Skipped && crown.Exists(delegate(Step c) { return state[c.Order] == State.Now; }); } return state[x.Order] != State.Now || !Aside(x);
+            Step x; if (!Unsettled(after, out x)) return false; if (state[x.Order] == State.Later && x.Take != null && x.Take.Trial > 0 && x.Take.Trial <= trials.Count) { x = trials[x.Take.Trial - 1]; if (Over(state[x.Order])) return state[x.Order] != State.Skipped && crown.Exists(delegate(Step c) { return state[c.Order] == State.Now; }); } return state[x.Order] != State.Now || !Aside(x) || Otherwise(x);
         }
         /// <summary>The time of this skill is over.</summary>
         bool Gone(Step s) { return s.Gem.Until > 0 && (s.Gem.Until < OldWay() || begun && s.Level < big && s.Gem.Until <= big) && !Kept(s); }
@@ -173,7 +203,7 @@ namespace BuildGuide
                 if (probably != null && probably.S.Take.Out) probably = null; if (probably != null) { blind.Add(probably.S); said = true; } if (said) { ticked++; if (p.Node != null) have.Add(p.Node.Num); }
                 for (Spot q = p; q != null; q = q.After, i++) state[q.S.Order] = i < n ? known || Marked(q.S, false) ? State.Done : State.Replaced : i < past ? State.Replaced : Marked(q.S, true) ? State.Skipped : State.Later; Step first; if (probably != null) state[probably.S.Order] = Unsettled(probably.S.After, out first) ? State.Later : State.Now;      // Chaos Inoculation without the right helmet kills: he isn't even asked about it before that is settled
             }
-            int pairs = Pairs(strange, Me.SetPoints - Math.Max(one, two)), k = Me.Level - 1 + Me.QuestPoints - by - Math.Max(one, two) - ticked + pairs; bool exact = Me.PointsWhole && k + ticked >= 0; int sure = exact ? 0 : Fresh(); k = Math.Max(k, sure); if (exact) { k = Math.Max(0, k); if (pairs == 0) spend = k; }      // more points than he can have, or not all of them known: something is missing in the log. Then what he got and spent since it began must do
+            int pairs = Pairs(strange, Me.SetPoints - Math.Max(one, two)), k = Me.Level - 1 + Me.QuestPoints - by - Math.Max(one, two) - ticked + pairs; bool exact = Me.PointsWhole && k + ticked >= 0; bool counted = Me.TreePoints >= 0 && Me.TreeAt > Me.LevelAt && Me.TreeAt > Me.PointsAt && !Gains().Exists(delegate(DateTime t) { return t >= Me.TreeAt; }); int sure = exact ? 0 : counted ? Me.TreePoints : Fresh(); k = Math.Max(k, sure); if (exact) { k = Math.Max(0, k); if (pairs == 0) spend = k; } else if (counted) spend = sure;      // more points than he can have, or not all of them known: something is missing in the log. Then what he got and spent since it began must do
             List<Spot> held = new List<Spot>(), spare = new List<Spot>(); HashSet<string> soon = new HashSet<string>();
             foreach (Spot p in tree)
             {
@@ -341,7 +371,7 @@ namespace BuildGuide
             switch (f.Proof)
             {
                 case Proof.Given: if (news) Remember(Given + s.Id); return;
-                case Proof.Fight: if (!news) return; if (Me.Shown.Remove(note)) Journal.Write(Me, "not beaten yet " + s.Id + ": " + f.Why, Sources.Log, l.At); if (live && !over) { fight = s; fightIn = Me.Area; fightAt = now(); } return;
+                case Proof.Fight: if (!news) return; if (Me.Shown.Remove(note)) Journal.Write(Me, "not beaten yet " + s.Id + ": " + f.Why, Sources.Log, l.At); if (Array.IndexOf(InBag, s.Id) >= 0 && Note(Fought + s.Id + "@") == null) Me.Shown.Add(Fought + s.Id + "@" + Json.Time(l.At)); if (live && !over) { fight = s; fightIn = Me.Area; fightAt = now(); } return;
                 case Proof.Likely: if (fight == s) fight = null; if (!news || over || Denied(s, l.At) || !Remember(note)) return; Journal.Write(Me, "probably done " + s.Id + ": " + f.Why, Sources.Log, l.At); return;
                 default: if (fight == s) fight = null; if (!Proves(s, l.At, Sources.Log, f.Why)) { ears.Forget(s.Id); return; } Me.Shown.Remove(note); if (s.Points > 0 && !Rewarded(s) && news) Remember(Thanks + s.Id + "=" + lived.ToString("0", CultureInfo.InvariantCulture)); return;
             }
@@ -383,7 +413,7 @@ namespace BuildGuide
         /// <summary>Gear, gems, numbers or the tree were changed from outside (Path of Building, Ctrl+C, typed in).</summary>
         public void Refresh()
         {
-            Proofs(); stale = true; Work(); DateTime newest = Newest(); if (newest > looked) foreach (Step s in new List<Step>(unseen)) { Worn w; if (s.Wear != null && !s.Wear.RuneOnly && Me.Gear.TryGetValue(s.Wear.Slot, out w) && w.At > looked && Remember("other:" + s.Id)) { Journal.Write(Me, "not worn yet: " + s.Id, w.From, w.At); ComesUp(s.Id, Me.Level); } } looked = newest; Changes();      // he was seen wearing something else: then it is worth saying once more
+            sights = null; Carries(); Proofs(); Rest(); Places(); Sheets(); stale = true; Work(); DateTime newest = Newest(); foreach (Step s in new List<Step>(otherwise)) if (Remember("other:" + s.Id)) { Journal.Write(Me, "not done yet: " + s.Id, Sources.Screen, now()); ComesUp(s.Id, Me.Level); } if (newest > looked) foreach (Step s in new List<Step>(unseen)) { Worn w; if (s.Wear != null && !s.Wear.RuneOnly && Me.Gear.TryGetValue(s.Wear.Slot, out w) && w.At > looked && Remember("other:" + s.Id)) { Journal.Write(Me, "not worn yet: " + s.Id, w.From, w.At); ComesUp(s.Id, Me.Level); } } looked = newest; Changes(); Notify();      // he was seen wearing something else: then it is worth saying once more
         }
         DateTime Newest() { DateTime t = DateTime.MinValue; foreach (Worn w in Me.Gear.Values) if (w.At > t) t = w.At; return t; }
         void Changes() { stale = true; Settle(); }
@@ -463,12 +493,22 @@ namespace BuildGuide
                 List<Have1> wears = new List<Have1>(); foreach (KeyValuePair<string, Worn> p in Me.Gear) { Have1 h = new Have1(); h.Slot = p.Key; h.Family = Family(p.Key); h.W = p.Value; h.Item = ItemText.Parse(p.Value.Text); foreach (string x in p.Value.Text.Split('\n')) h.Lines.Add(Same(x)); wears.Add(h); }
                 foreach (Step s in Steps)
                 {
-                    DateTime at = DateTime.MinValue; string from = ""; if (s.Wear != null) Wears(wears, s.Wear, ref at, ref from); else if (s.Gem != null) { string name = Same(s.Gem.Name); foreach (GemHave g in Me.Gems) if (Same(g.Name) == name && (!Plan.Before(s.Gem, Build.Gems) || SameSupports(g.Supports, s.Gem.Supports))) { at = g.At; from = g.From; } } else if (s.Kind == Kind.Change) Buttons(s, ref at, ref from);
+                    DateTime at = DateTime.MinValue; string from = ""; if (s.Wear != null) Wears(wears, s.Wear, ref at, ref from); else if (s.Gem != null) { string name = Same(s.Gem.Name); foreach (GemHave g in Me.Gems) if (Same(g.Name) == name && (!Plan.Before(s.Gem, Build.Gems) || GemCheck.Right(s.Gem, g))) { at = g.At; from = g.From; } } else if (s.Kind == Kind.Change) Buttons(s, ref at, ref from);
                     if (from.Length > 0) Proves(s, at, from, s.Wear != null ? "worn" : "in the skills");
                 }
                 foreach (Step s in Steps) if (s.Wear != null && s.Wear.RuneOnly && Marked(s, false) && Me.Marks[s.Id].From != Sources.You) foreach (Step x in Steps) if (x.Wear != null && !x.Wear.RuneOnly && x.Wear.Slot == s.Wear.Slot && Same(x.Wear.Name) == Same(s.Wear.Name) && x.Level <= s.Level && !Marked(x, false)) Proves(x, Me.Marks[s.Id].At, Me.Marks[s.Id].From, "its runes were seen");
             }
             Opened(); Bonuses();
+        }
+        /// <summary>Flasks, charms and other things that are no uniques, in any order: what fits the build in the eyes of the gear page is worn, also when it is a better one.</summary>
+        void Rest()
+        {
+            if (Me.Gear.Count + Me.Bases.Count == 0 || !Fits) return; List<GearReport> right = GearCheck.All(this).FindAll(delegate(GearReport r) { return r.State == GearState.Right && r.Want != null && r.From.Length > 0 && r.From != Sources.You; });
+            foreach (GearReport r in right)
+            {
+                Wear w = r.Want; Predicate<Wear> alike = delegate(Wear x) { return x != null && !x.RuneOnly && x.Name == w.Name && x.Level == w.Level && Family(x.Slot) == Family(w.Slot); }; List<Step> all = Steps.FindAll(delegate(Step x) { return alike(x.Wear); }); if (all.FindAll(delegate(Step x) { return Marked(x, false); }).Count >= right.FindAll(delegate(GearReport x) { return alike(x.Want); }).Count) continue;      // two of a kind: one that is worn proves one
+                Step s = all.Find(delegate(Step x) { return x.Wear == w && !Marked(x, false); }) ?? all.Find(delegate(Step x) { return !Marked(x, false); }); if (s != null) Proves(s, r.At, r.From, "worn");
+            }
         }
         // ---- permanent bonuses: the log shows most of them only in part, but Path of Building's import holds the game's own list ----
         /// <summary>Quests whose reward is a thing in his bag, and it counts only when he has used it.</summary>
@@ -505,7 +545,6 @@ namespace BuildGuide
             if (need > 0 && have == need) { at = oldest; from = source; }
         }
         static bool Attack(string gem) { Game.GemInfo g = Game.Gem(gem); return g != null && Array.IndexOf(g.Tags, "attack") >= 0 && Array.IndexOf(g.Tags, "persistent") < 0; }
-        static bool SameSupports(List<string> a, List<string> b) { if (a.Count != b.Count) return false; List<string> l = a.ConvertAll(new Converter<string, string>(Same)); foreach (string x in b) if (!l.Remove(Same(x))) return false; return true; }
         void Wears(List<Have1> wears, Wear w, ref DateTime at, ref string from)
         {
             string family = Family(w.Slot), name = Same(w.Name); bool again = w.Unique && !w.RuneOnly && Build.Gear.Exists(delegate(Wear x) { return !x.RuneOnly && x.Slot == w.Slot && x.Name == w.Name && x.Level < w.Level; }); List<Have1> fit = wears.FindAll(delegate(Have1 h) { return (w.RuneOnly ? h.Slot == w.Slot : h.Family == family) && Is(h, w, name) && (!again || Again(h.Item, w)); }); if (fit.Count == 0) return;
@@ -523,7 +562,7 @@ namespace BuildGuide
 
         // ---- pop-ups --------------------------------------------------------------------------------------------------
         /// <summary>The steps behind a line, and all lines of a pop-up: so several can be put together later without what is done by then.</summary>
-        sealed class Origin { public Guide G; public List<Step> Steps = new List<Step>(); public List<PopLine> All; }
+        sealed class Origin { public Guide G; public List<Step> Steps = new List<Step>(); public List<PopLine> All; public string Sight = "", Where = ""; public AreaNote Note; }      // Sight: the notice behind the line. Note, Where: what not to miss in an area
         static readonly ConditionalWeakTable<object, Origin> origin = new ConditionalWeakTable<object, Origin>();
         public void Tell(Popup p) { if (Say != null) Say(p); }
         void Pop(string id, string title, Tone tone, List<PopLine> lines)
@@ -537,10 +576,12 @@ namespace BuildGuide
         {
             List<PopLine> r = new List<PopLine>(); List<Step> rest = steps.FindAll(delegate(Step s) { return s.Take == null; }); rest.Sort(delegate(Step x, Step y) { return x.Order.CompareTo(y.Order); }); List<List<Step>> runs = new List<List<Step>>(); int at = 0, first = int.MaxValue;
             foreach (Step s in steps) { if (s.Take == null) continue; first = Math.Min(first, s.Order); List<Step> last = runs.Count > 0 ? runs[runs.Count - 1] : null; if (last == null || last[0].Kind != s.Kind || last[0].Take.Trial > 0 != s.Take.Trial > 0) runs.Add(last = new List<Step>()); last.Add(s); }
-            foreach (Step s in rest) { if (s.Order < first) at++; Known k; string weak = g.Weak(s) ? g.Short(s.Wear.Str, s.Wear.Dex, s.Wear.Int, out k) : ""; r.Add(Line(g, s.Kind, s.Do, weak.Length > 0 ? "First " + weak + " more" : s.Why.Length > 0 ? s.Why : Gives(s), s)); }
+            foreach (Step s in rest) { if (s.Order < first) at++; Known k; string weak = g.Weak(s) ? g.Short(s.Wear.Str, s.Wear.Dex, s.Wear.Int, out k) : ""; string swap = s.Gem != null && Plan.Before(s.Gem, g.Build.Gems) ? g.Change(s) : ""; r.Add(Line(g, s.Kind, s.Do, weak.Length > 0 ? "First " + weak + " more" : swap.Length > 0 ? swap.TrimEnd('.') : From(g, s), s)); }
             if (runs.Count > 3) { List<Step> all = new List<Step>(); int away = 0; foreach (List<Step> x in runs) foreach (Step s in x) { all.Add(s); if (s.Take.Out) away++; } r.Insert(at, Line(g, Kind.Refund, "Give back " + away + " points, take " + (all.Count - away) + " new ones", "The overlay shows what comes first", all.ToArray())); return r; }
             for (int i = runs.Count - 1; i >= 0; i--) r.Insert(at, Together(g, runs[i])); return r;
         }
+        /// <summary>The reason, and in front of it the uncut gem a new skill is made from, as long as both fit into two lines.</summary>
+        static string From(Guide g, Step s) { string why = s.Why.Length > 0 ? s.Why : Gives(s); Cut c = s.Gem == null ? null : g.Report(s.Gem).Cut; return c == null || c.Level == 0 || c.Text.Length + why.Length > 88 ? why : "From an " + c.Text + (why.Length > 0 ? ". " + why : ""); }
         static PopLine Together(Guide g, List<Step> s)
         {
             Step last = s[s.Count - 1]; if (s.Count == 1) return Line(g, last.Kind, last.Do, last.Why, last); string what = last.Take.Trial > 0 ? " ascendancy points" : " points"; List<string> n = new List<string>(); List<string>[] sets = { new List<string>(), new List<string>(), new List<string>() }; foreach (Step x in s) { string name = Plan.NameOf(x.Take, g.Build.Class); n.Add(name); sets[Math.Min(2, x.Take.Set)].Add(name); }
@@ -587,7 +628,10 @@ namespace BuildGuide
                 if (s.Kind != Kind.Quest && s.Kind != Kind.Trial || state[s.Order] != State.Now || !In(s, id) || Game.Safe(id) && Array.Exists(s.Area.Split(' '), delegate(string a) { return !Game.Safe(a); }) || Me.Shown.Contains("here:" + s.Id)) continue;      // in town only what is nowhere else
                 l.Add(Line(this, s.Kind, Local + Small(s.Do), Gives(s), s)); if (l.Count > 1) Remember("here:" + s.Id); if (s.Kind == Kind.Trial) Remember("trial:" + s.Id);
             }
-            if (l.Count > 0) Pop("here:" + l[0].Step.Id, Plan.Nice(Game.AreaName(id)), Tone.Info, l);
+            string pop = l.Count > 0 ? "here:" + l[0].Step.Id : ""; if (Tips) foreach (BagThing b in Me.Bag) { if (l.Count >= 3) break; QuestItem q = Quests.Now(b, Me, Waiting); if (q == null || q.Do != "give" && q.Do != "place" || Array.IndexOf(q.Areas, id) < 0 || !Remember(Tip + "bag:" + q.Id)) continue; if (pop.Length == 0) pop = "area:bag:" + q.Id; PopLine p = new PopLine(Kind.Quest, Plan.Nice(q.Text), Plan.Nice(q.Why), StepOf(q.Step)); Origin o = new Origin(); o.G = this; o.Sight = "bag:" + q.Id; origin.Add(p, o); l.Add(p); }      // he has something in his bag that belongs here
+            if (Tips) foreach (AreaNote n in Quests.In(id)) { Step s = StepOf(n.Step); if (s != null && (In(s, id) && Me.Shown.Contains("here:" + s.Id) || l.Exists(delegate(PopLine x) { return x.Step != null && x.Step.Id == s.Id; }))) Remember(Tip + n.Id); }      // the step itself has said it in this place
+            if (Tips) foreach (AreaNote n in Quests.In(id)) { if (l.Count >= 3) break; if (!Wanted(n) || !Remember(Tip + n.Id)) continue; if (pop.Length == 0) pop = "area:" + n.Id; PopLine p = new PopLine(Kind.Quest, Plan.Nice(n.Text), Plan.Nice(n.Why), StepOf(n.Step)); Origin o = new Origin(); o.G = this; o.Note = n; o.Where = id; origin.Add(p, o); l.Add(p); }
+            if (l.Count > 0) Pop(pop, Plan.Nice(Game.AreaName(id)), Tone.Info, l);
         }
         /// <summary>He has just reached the next act: what he must not leave behind. Only what is certain, and each thing once.</summary>
         void LeftBehind(string id)
@@ -604,7 +648,7 @@ namespace BuildGuide
             foreach (Popup p in waiting)
             {
                 int a, b; if (Levels(p.Id, out a, out b)) { lo = Math.Min(lo, a); hi = Math.Max(hi, b); if (r.Tone == Tone.Info) r.Tone = Tone.Step; } else levels = false; if (p.Tone == Tone.Warning || p.Tone == Tone.Bad) r.Tone = p.Tone; r.Now |= p.Now; r.Seconds = Math.Max(r.Seconds, p.Seconds); Origin o; bool mine = origin.TryGetValue(p, out o); if (!mine) r.More += p.More;
-                foreach (PopLine x in mine ? o.All : p.Lines) { Origin w; if (!origin.TryGetValue(x, out w)) { l.Add(x); continue; } g = w.G; foreach (Step s in w.Steps) { State t = g.StateOf(s); if (Over(t)) continue; if (s.Take != null) { if (t == State.Now && !points.Contains(s)) points.Add(s); } else if (!told.Contains(s) && (!x.Text.StartsWith(Local, StringComparison.Ordinal) || In(s, g.Me.Area))) { told.Add(s); l.Add(x); } } }
+                foreach (PopLine x in mine ? o.All : p.Lines) { Origin w; if (!origin.TryGetValue(x, out w)) { l.Add(x); continue; } g = w.G; if (w.Sight.Length > 0) { if (g.Sights().Exists(delegate(Sight y) { return y.W.Id == w.Sight; })) l.Add(x); continue; } if (w.Note != null) { if (g.Me.Area == w.Where && g.Wanted(w.Note)) l.Add(x); continue; } foreach (Step s in w.Steps) { State t = g.StateOf(s); if (Over(t)) continue; if (s.Take != null) { if (t == State.Now && !points.Contains(s)) points.Add(s); } else if (!told.Contains(s) && (!x.Text.StartsWith(Local, StringComparison.Ordinal) || In(s, g.Me.Area))) { told.Add(s); l.Add(x); } } }
             }
             if (points.Count > 0) { points.Sort(delegate(Step x, Step y) { return g.way.IndexOf(x).CompareTo(g.way.IndexOf(y)); }); l.InsertRange(0, Lines(g, points)); } if (l.Count == 0) return null; Fill(r, l); Origin c = new Origin(); c.G = g; c.All = l; origin.Add(r, c); if (waiting.Count == 1) { r.Id = one.Id; r.Title = one.Title; r.Tone = one.Tone; return r; }
             r.Id = levels ? "levels:" + lo + "-" + hi : "sum:" + waiting[waiting.Count - 1].Id; r.Title = hi > 0 ? Range(lo, hi) + (levels ? "" : ", and more") : "What came up"; return r;
@@ -631,21 +675,125 @@ namespace BuildGuide
             get { Work(); int l = OldWay(); Play r = null; for (int i = 0; i < Build.Plays.Count; i++) { Play p = Build.Plays[i], next = i + 1 < Build.Plays.Count ? Build.Plays[i + 1] : null; if (l >= p.From && !Waits(p.After) && (l <= p.To || p.To == 0 || next != null && l >= next.From && Waits(next.After))) r = p; } return r; }
         }
 
+        // ---- what the pictures show -----------------------------------------------------------------------------------
+        /// <summary>The switch in the settings: pop-ups say what not to miss in an area.</summary>
+        public static bool Tips = true;
+        /// <summary>One thing that isn't as the build wants it, or a chance. Keys: what was told once isn't told again, also when there is more of it later. Pops: new, and he can do it now.</summary>
+        sealed class Sight { public Warning W; public List<string> Keys = new List<string>(); public bool Pops, Listed; }      // Listed: the list of steps says it already, only the pop-up is new
+        List<Sight> sights; long sightsAt;
+        /// <summary>What a picture, an import or Ctrl+C has shown: things in his bag, skills, gear. Without what stands in the list of steps anyway, that would be said twice.</summary>
+        List<Sight> Sights()
+        {
+            Work(); if (sights != null && sightsAt == stamp) return sights; sightsAt = stamp; List<Sight> l = sights = new List<Sight>(); if (!Fits) return l;
+            foreach (KeyValuePair<BagThing, QuestItem> p in carries)
+            {
+                BagThing b = p.Key; QuestItem q = p.Value; if (q.Text.Length == 0 || q.Do == "keep" || l.Exists(delegate(Sight x) { return x.W.Id == "bag:" + q.Id; })) continue; Step s = StepOf(q.Step); Mark m; if (s != null && Me.Marks.TryGetValue(s.Id, out m) && (m.At > b.At || m.Skipped)) continue; bool use = q.Do == "use", here = Array.IndexOf(q.Areas, Me.Area) >= 0;
+                if (!use && s != null && open.Exists(delegate(Step x) { return x.Id == s.Id; })) continue; Sight n = Add(l, use && s != null ? 2 : use || here ? 1 : 0, "bag:" + q.Id, q.Text, q.Why.Length > 0 ? q.Why : s != null ? Gives(s) : "It is in your bag", "", b.At == DateTime.MinValue ? Me.BagAt : b.At, Sources.Screen); n.Pops = true; n.W.Step = s; n.W.Ask = s != null && use && s.Points == 0;
+            }
+            foreach (Step s in otherwise) if (s.Wear != null)
+                {
+                    DateTime at; Me.LookedAt.TryGetValue(s.Wear.Slot, out at); Worn w; Item i = Me.Gear.TryGetValue(s.Wear.Slot, out w) ? ItemText.Parse(w.Text) : null; Sight n = Add(l, s.Must ? 1 : 0, "step:" + s.Id, s.Do, i != null && i.Title.Length > 0 ? "You wear " + i.Title : Me.Empty.Contains(s.Wear.Slot) ? "Nothing is there" : "Something else is there", "Gear", at, Sources.Screen); n.W.Slot = s.Wear.Slot; n.W.Step = s;
+                }
+            if (Me.Gems.Count > 0) foreach (GemReport r in GemCheck.All(this))
+            {
+                if (r == null || r.Plan == null || !r.Known) continue; Step s = Steps.Find(delegate(Step x) { return x.Gem == r.Plan; }); bool seen = r.From == Sources.Screen, listed = s != null && open.Exists(delegate(Step x) { return x.Id == s.Id; }), raise = Attack(r.Plan.Name) && open.Exists(delegate(Step x) { return x.Id.StartsWith("gems-", StringComparison.Ordinal); }); string name = Plan.Nice(r.Plan.Name);
+                List<GemNote> bad = r.Notes.FindAll(delegate(GemNote n) { return n.Must && n.Kind != "level" && n.Kind != "skill" && n.Kind != "unread" && !(listed && (n.Kind == "swap" || n.Kind == "add" || n.Kind == "out")); });
+                if (bad.Count > 0)
+                {
+                    List<string> a = new List<string>(), b = new List<string>(); foreach (GemNote n in bad) { if (n.Out.Length > 0) a.Add(n.Out); if (n.In.Length > 0) b.Add(n.In); } bool one = bad.Count == 1, all = bad.TrueForAll(delegate(GemNote n) { return n.Out.Length + n.In.Length > 0; }); GemNote first = bad.Find(delegate(GemNote n) { return n.Kind == "wait" || n.Why.StartsWith("First ", StringComparison.Ordinal); });
+                    Sight x = Add(l, 1, "gem:" + r.Plan.Id, one ? bad[0].Do : name + ": " + bad.Count + (bad.TrueForAll(delegate(GemNote n) { return n.Kind == "add"; }) ? " sockets are empty" : all ? " supports to put right" : " things to put right"), one ? bad[0].Why : first != null ? first.Why : a.Count + b.Count > 0 ? Plan.Swap(a, b).TrimEnd('.') : bad[0].Do, "Gems", r.At, r.From); foreach (GemNote n in bad) x.Keys.Add(n.Id); x.Pops = seen && s != null && state[s.Order] == State.Done;
+                }
+                foreach (GemNote n in r.Notes)      // calm ones: could be better, or he can go up a level
+                {
+                    if (n.Kind == "skill" || n.Kind == "unread" || n.Kind == "wait" || n.Must && n.Kind != "level" || listed && (n.Kind == "swap" || n.Kind == "add" || n.Kind == "out")) continue; Sight y = Add(l, 0, n.Id.Length > 0 ? n.Id : "tip:" + r.Plan.Id + ":" + n.Kind, n.Do, n.Why, "Gems", r.At, r.From); y.Pops = seen && n.Must; y.Listed = raise && n.Kind == "level";
+                }
+            }
+            if (Me.Gear.Count + Me.Empty.Count + Me.Bases.Count > 0) foreach (GearReport r in GearCheck.Notices(this))
+            {
+                if (r == null || r.Do.Length == 0) continue; Step s = r.Want == null ? null : Steps.Find(delegate(Step x) { return x.Wear == r.Want; }); if (s != null && open.Exists(delegate(Step x) { return x.Id == s.Id; })) continue; bool seen = r.Seen > r.At || r.From == Sources.Screen; Sight n = Add(l, r.Tone == Tone.Warning || r.Tone == Tone.Bad ? 1 : 0, r.Id.Length > 0 ? r.Id : "gear:" + r.Slot, r.Do, r.Why.Length > 0 ? r.Why : r.Line, "Gear", r.Seen > r.At ? r.Seen : r.At, seen ? Sources.Screen : r.From); n.W.Slot = r.Slot; n.W.Step = s; n.Pops = seen;
+            }
+            return l;
+        }
+        /// <summary>This quest isn’t done yet, and he has been where it happens: so a book in his bag can be from it.</summary>
+        bool Waiting(string step) { Step s = StepOf(step); return s != null && !Over(state[s.Order]) && Visited(s); }
+        static Sight Add(List<Sight> l, int level, string id, string text, string why, string tab, DateTime at, string from)
+        {
+            Sight s = new Sight(); Warning w = s.W = new Warning(); w.Level = level; w.Id = id; w.Text = Plan.Nice(text); w.Why = Plan.Nice(why); w.Tab = tab; w.At = at; w.From = from; l.Add(s); return s;
+        }
+        /// <summary>For the page: things of the same kind share one line when there are more of them.</summary>
+        List<Warning> Shortly()
+        {
+            List<Warning> l = new List<Warning>(); foreach (string tab in new string[] { "", "Gear", "Gems" }) for (int level = 2; level >= 0; level--)
+                {
+                    List<Sight> some = Sights().FindAll(delegate(Sight x) { return x.W.Tab == tab && x.W.Level == level && !x.Listed; }); if (tab.Length == 0 && level > 0 || some.Count < 2) { foreach (Sight x in some) l.Add(x.W); continue; }
+                    List<string> names = some.ConvertAll(delegate(Sight x) { return x.W.Text; }); Warning w = new Warning(); w.Id = (tab.Length == 0 ? "bag" : tab) + ":" + level; w.Level = level; w.Tab = tab; w.At = some[0].W.At; w.From = some[0].W.From; w.Text = tab.Length == 0 ? some.Count + " quest items in your bag" : tab == "Gems" ? some.Count + (level > 0 ? " skills to put right" : " tips for your skills") : some.Count + (level > 0 ? " things to put right in your gear" : " tips for your gear"); w.Why = Few(names); l.Add(w);
+                } return l;
+        }
+        /// <summary>A picture has just been read: what is new and can be done now, each thing once, all in one pop-up.</summary>
+        void Notify()
+        {
+            if (!Fits) return; List<Sight> l = Sights().FindAll(delegate(Sight x) { return x.Pops && Math.Abs((now() - x.W.At).TotalMinutes) < 2 && Fresh(x); }); if (l.Count == 0) return; List<Sight> sorted = new List<Sight>(); for (int level = 2; level >= 0; level--) sorted.AddRange(l.FindAll(delegate(Sight x) { return x.W.Level == level; })); l = sorted; List<PopLine> lines = new List<PopLine>(); bool bag = true, gems = true, gear = true, bad = false;
+            foreach (Sight x in l) { foreach (string k in x.Keys.Count > 0 ? x.Keys : new List<string> { x.W.Id }) Remember(Noted + k); PopLine p = new PopLine(x.W.Tab == "Gems" ? Kind.Gem : x.W.Tab == "Gear" ? Kind.Item : Kind.Quest, x.W.Text, x.W.Why, x.W.Step); Origin o = new Origin(); o.G = this; o.Sight = x.W.Id; origin.Add(p, o); lines.Add(p); bag &= x.W.Tab.Length == 0; gems &= x.W.Tab == "Gems"; gear &= x.W.Tab == "Gear"; bad |= x.W.Tab.Length > 0 && x.W.Level > 0; }
+            Pop("saw:" + l[0].W.Id + "@" + Json.Time(now()), bag ? "In your bag" : gems ? "Your skills" : gear ? "Your gear" : "Seen just now", bad ? Tone.Warning : Tone.Info, lines);
+        }
+        bool Fresh(Sight x) { if (x.Keys.Count == 0) return !Me.Shown.Contains(Noted + x.W.Id); foreach (string k in x.Keys) if (!Me.Shown.Contains(Noted + k)) return true; return false; }
+
+        // ---- permanent bonuses that lie in the bag ----
+        /// <summary>The thing was seen in his bag, and he hasn’t said since that it is used: the notice stands for the step.</summary>
+        bool Carried(Step s) { return s.Kind == Kind.Quest && carries.Exists(delegate(KeyValuePair<BagThing, QuestItem> p) { Mark m; return p.Value.Do == "use" && p.Value.Step == s.Id && !(Me.Marks.TryGetValue(s.Id, out m) && m.At > p.Key.At); }); }
+        readonly List<KeyValuePair<BagThing, QuestItem>> carries = new List<KeyValuePair<BagThing, QuestItem>>();      // what lies in his bag, and what is to be done with it now
+        /// <summary>What the bag shows. Seen with the thing: it isn’t used yet. Seen without it later: used.</summary>
+        void Carries()
+        {
+            foreach (BagThing b in Me.Bag)
+            {
+                if (b.At == DateTime.MinValue) b.At = Whole(now()); QuestItem q = Quests.Now(b, Me, Waiting); Remember(Had + b.Id); if (q != null) Remember(Had + q.Id); Step s = q == null || q.Do != "use" ? null : StepOf(q.Step); if (s == null) continue; string note = Held + s.Id + "@"; Me.Shown.RemoveAll(delegate(string x) { return x.StartsWith(note, StringComparison.Ordinal); }); Me.Shown.Add(note + Json.Time(b.At)); Mark m;
+                if (s.Points == 0 && Me.Marks.TryGetValue(s.Id, out m) && !m.Skipped && m.At < b.At) { Me.Marks.Remove(s.Id); Journal.Write(Me, "not used yet: " + s.Id + ": " + q.Name + " is in the bag", Sources.Screen, b.At); }
+            }
+            foreach (string x in Me.Shown.FindAll(delegate(string y) { return y.StartsWith(Held, StringComparison.Ordinal); }))
+            {
+                int i = x.IndexOf('@'); DateTime t; Step s = StepOf(x.Substring(Held.Length, i - Held.Length)); if (s == null || !Date(x.Substring(i + 1), out t) || Me.BagAt <= t) continue; if (Me.Bag.Exists(delegate(BagThing b) { QuestItem q = Quests.Now(b, Me, Waiting); return q != null && q.Step == s.Id && q.Do == "use"; })) continue; Me.Shown.Remove(x); if (s.Points > 0) continue; QuestItem thing = Quests.ForStep(s.Id); if (thing != null) Me.Shown.Remove(Noted + "bag:" + thing.Id); Proves(s, Me.BagAt, Sources.Screen, "it was in the bag and is gone");      // should it turn up again, the picture was wrong, and he hears it once more
+            }
+        }
+        /// <summary>The character sheet before the boss and after him: is exactly this resistance higher by the bonus, or his Spirit, then he has used the thing.</summary>
+        void Sheets()
+        {
+            foreach (string id in InBag)
+            {
+                Step s = StepOf(id); if (s == null || Marked(s, false)) continue; System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(s.Bonus, @"^\+(\d+)% (fire|cold|lightning) resistance$"); List<string> keys = new List<string>(); double by = s.Spirit; if (m.Success) { by = Number(m.Groups[1].Value); keys.Add(m.Groups[2].Value); foreach (string x in new string[] { "fire", "cold", "lightning" }) if (x != keys[0]) keys.Add(x); } else if (by > 0) keys.Add("spirit"); else continue;
+                List<double> v = new List<double>(); DateTime at = DateTime.MinValue; string from = ""; foreach (string k in keys) { Known n; if (!Me.Stats.TryGetValue(k, out n) || v.Count > 0 && Math.Abs((n.At - at).TotalSeconds) > 2) break; v.Add(n.Value); at = n.At; from = n.From; } if (v.Count < keys.Count) continue;
+                string old = Note(Sheeted + id + "="), now_ = Sheeted + id + "=" + string.Join("/", v.ConvertAll(delegate(double d) { return d.ToString("0.#", CultureInfo.InvariantCulture); }).ToArray()) + "@" + Json.Time(at); string fight = Note(Fought + id + "@"); DateTime t; if (fight == null && !likely.Contains(id)) { if (old == now_) continue; if (old != null) Me.Shown.Remove(old); Me.Shown.Add(now_); continue; }
+                if (old == null || fight != null && (!Date(fight.Substring(fight.IndexOf('@') + 1), out t) || at <= t)) continue; string[] was = old.Substring(old.IndexOf('=') + 1).Split('@')[0].Split('/'); if (was.Length != v.Count) continue; double more = v.Count > 1 ? v[1] - Number(was[1]) : 0; bool same = true; for (int i = 1; i < v.Count; i++) same &= v[i] - Number(was[i]) == more; if (same && v[0] - Number(was[0]) == by + more) Proves(s, at, from, "the character sheet shows it: " + keys[0] + " " + was[0] + " before, " + v[0].ToString("0.#", CultureInfo.InvariantCulture) + " now");
+            }
+        }
+
+        // ---- what not to miss where he is ----
+        /// <summary>What he must not miss in this area, the permanent things first. Without what is done, picked up or put away, and without what stands on the page already.</summary>
+        public List<AreaNote> Here()
+        {
+            Work(); List<AreaNote> l = new List<AreaNote>(); if (!Fits || Me.Area.Length == 0) return l; List<Warning> w = Warnings(); foreach (AreaNote n in Quests.In(Me.Area)) if (Wanted(n) && !open.GetRange(0, Math.Min(3, open.Count)).Exists(delegate(Step s) { return s.Id == n.Step; }) && !w.Exists(delegate(Warning x) { return x.Step != null && x.Step.Id == n.Step; })) l.Add(n); return l;
+        }
+        bool Wanted(AreaNote n) { Step s = StepOf(n.Step); return !Me.Shown.Contains(Put_ + n.Id) && (s == null || !Over(state[s.Order]) && !likely.Contains(s.Id) && !Carried(s)) && (n.Kind == "bonus" || !Below(n.Area)) && !Quests.Behind(n, Me); }
+        /// <summary>He is far above this area: what lies around there isn’t worth his time any more.</summary>
+        bool Below(string area) { Game.Area a = Game.AreaOf(area); return a != null && a.Level > 0 && a.Level + 12 < Me.Level; }
+        /// <summary>He says that it is done.</summary>
+        public void Away(AreaNote n) { if (n == null) return; if (StepOf(n.Step) != null) { Tick(StepOf(n.Step), Sources.You); return; } before = back.Count; string note = Put_ + n.Id; if (!Remember(note)) return; Diary("done: " + n.Text, Sources.You); back.Add(delegate { Me.Shown.Remove(note); }); Said(); }
+
         // ---- warnings -------------------------------------------------------------------------------------------------
         static readonly string[] Resist = { "fire", "cold", "lightning", "chaos" }, Attribute = { "str", "dex", "int" };
-        /// <summary>At most five, worst first.</summary>
+        /// <summary>At most five, worst first: what hurts, then what the pictures show in his bag, his skills and his gear, then tips.</summary>
         public List<Warning> Warnings()
         {
-            List<Warning> l = new List<Warning>(); Work(); string name = Plan.Nice(Build.Name); if (!Fits) { Add(l, 2, "class", "This is " + A(Me.Class) + ". " + name + " needs " + A(Build.Class) + ".", "Choose another build or another character in Settings", null, null); return l; } int lvl = Me.Level;
+            List<Warning> l = new List<Warning>(); Work(); string name = Plan.Nice(Build.Name); if (!Fits) { Add(l, 2, "class", "This is " + A(Me.Class) + ". " + name + " needs " + A(Build.Class) + ".", "Choose another build or another character in Settings", null, null); return l; } string odd = Me.Shown.Find(delegate(string x) { return x.StartsWith(Character.Odd, StringComparison.Ordinal); }); DateTime when; if (odd != null) Add(l, 2, "who", "Do you play " + Me.Name + "?", "Your things look different. Another one? Click the name at the top", null, new Known(0, Date(odd.Substring(Character.Odd.Length), out when) ? when : Me.AreaAt, Sources.Screen)); l.AddRange(Shortly()); int lvl = Me.Level;
             string asc = Game.AscendancyId(Me.Class); if (asc.Length > 0 && Build.Ascendancy.Length > 0 && asc != Build.Ascendancy) Add(l, 2, "ascendancy", "This is " + A(Me.Class) + ". " + name + " needs " + A(Game.AscendancyName(Build.Ascendancy)) + ".", "The ascendancy points don’t fit", null, null);
             List<Step> left = Steps.FindAll(delegate(Step s) { return (s.Kind == Kind.Quest || s.Kind == Kind.Trial) && s.Must && Open(s) && !In(s, Me.Area) && (Due(s) || Missed(s)); }); Known import = left.TrueForAll(Missed) ? new Known(0, Import, Sources.Pob) : null;
             if (left.Count == 1) Add(l, 2, "left", (import != null ? "You missed: " : "Left behind: ") + Small(left[0].Do), Gives(left[0]) + Where(left[0]), left[0], import); else if (left.Count > 1) Add(l, 2, "left", (import != null ? "You missed " + left.Count + " permanent bonuses" : left.Count + " permanent bonuses left behind"), Few(left.ConvertAll(delegate(Step s) { return s.Do; })), left[0], import);
-            Step bag = quests.Find(delegate(Step s) { return Array.IndexOf(InBag, s.Id) >= 0 && (likely.Contains(s.Id) || Proven(s)) && Missed(s); }); if (bag != null) Add(l, 2, "bag", "Use what is in your bag: " + Gives(bag), "You got it for this: " + bag.Do, bag, new Known(0, Import, Sources.Pob));
+            Step bag = quests.Find(delegate(Step s) { return Array.IndexOf(InBag, s.Id) >= 0 && (likely.Contains(s.Id) || Proven(s)) && Missed(s); }); if (bag != null && !l.Exists(delegate(Warning x) { return x.Step == bag; })) Add(l, 2, "bag", "Use what is in your bag: " + Gives(bag), "You got it for this: " + bag.Do, bag, new Known(0, Import, Sources.Pob));
             Numbers(l); Attributes(l, lvl); List<KeyValuePair<Need, Step>> miss = begun ? new List<KeyValuePair<Need, Step>>() : Missing().FindAll(delegate(KeyValuePair<Need, Step> p) { return p.Key.From <= lvl && !left.Contains(p.Value); });
             if (miss.Count > 0) { bool late = lvl >= big; string first = Small(Plan.Nice(miss[0].Key.Do)); if (miss.Count == 1) Add(l, late ? 2 : 1, "needs", (late ? "Still missing: " : "Before level " + big + ": ") + first, Plan.Nice(miss[0].Key.Why), miss[0].Value, null); else Add(l, late ? 2 : 1, "needs", miss.Count + (late ? " things missing for the big change" : " things to do before level " + big), Few(miss.ConvertAll(delegate(KeyValuePair<Need, Step> p) { return Plan.Nice(p.Key.Do); })), miss[0].Value, null); }
             foreach (Step s in trials) if (state[s.Order] == State.Now && !left.Contains(s) && !(miss.Count == 1 && miss[0].Value == s)) { Add(l, 1, "trial:" + s.Id, "You can do a trial: " + Small(s.Do), Gives(s), s, null); break; }
             int asks = 0; foreach (string x in Me.Shown) if (x.StartsWith(Ask, StringComparison.Ordinal)) asks++; if (asks > 0) { List<string> could = new List<string>(); foreach (Step s in quests) if (s.Points > 0 && !Over(state[s.Order]) && Visited(s) && could.Count < 3) could.Add(s.Do); Add(l, 1, "ask", asks * 2 + " points arrived. Which quest was it?", could.Count > 0 ? "Tick it: " + string.Join(" / ", could.ToArray()) : "Tick it in the list", null, null); }
-            foreach (Step q in quests) if (q.Points > 0 && Proven(q) && !Rewarded(q)) { string note = Note(Thanks + q.Id + "="); if (note == null || lived - Number(note.Substring(note.LastIndexOf('=') + 1)) < 120) continue; Add(l, 2, "book", q.Points + " points are waiting for you", q.How.Count > 0 ? q.How[0] : q.Do, q, null); break; }
+            foreach (Step q in quests) if (q.Points > 0 && Proven(q) && !Rewarded(q) && !l.Exists(delegate(Warning x) { return x.Step == q || x.Step == null && x.Level > 0 && x.Id.StartsWith("bag:", StringComparison.Ordinal); })) { string note = Note(Thanks + q.Id + "="); if (note == null || lived - Number(note.Substring(note.LastIndexOf('=') + 1)) < 120) continue; Add(l, 2, "book", q.Points + " points are waiting for you", q.How.Count > 0 ? q.How[0] : q.Do, q, null); break; }
             Unseen(l, lvl);
             for (int i = 1; i < l.Count; i++) for (int k = i; k > 0 && l[k].Level > l[k - 1].Level; k--) { Warning w = l[k]; l[k] = l[k - 1]; l[k - 1] = w; } if (l.Count > 5) l.RemoveRange(5, l.Count - 5); return l;
         }
@@ -656,7 +804,7 @@ namespace BuildGuide
             {
                 Step x; if (!ids.TryGetValue(s.Id, out x) || lvl > x.Level + 5 || x.Level >= big || likely.Contains(x.Id)) continue; int r = x.Wear != null && x.Must && !x.Wear.RuneOnly && x.Wear.Slot.StartsWith("Weapon") ? 3 : x.Kind == Kind.Quest && x.Spirit > 0 ? 2 : x.Gem != null && x.Must ? 1 : 0; if (r > rank) { rank = r; best = x; }
             }
-            if (rank == 3) Add(l, 1, "unseen", "Do you wear " + Plan.Nice(best.Wear.Name) + "? I can’t see it", "Open your inventory once, or tick it", best, null); else if (rank == 2) Add(l, 1, "unseen", "Did you " + Small(best.Do) + "? I can’t see it", best.Spirit + " Spirit" + Where(best) + ". Tick it, or press Import in Path of Building", best, null); else if (rank == 1) Add(l, 1, "unseen", "Do you use " + Plan.Nice(best.Gem.Name) + "? I can’t see it", "Open your skills once, or tick it", best, null);
+            if (rank == 3 && l.Exists(delegate(Warning w) { return w.Tab == "Gear" && (w.Slot == best.Wear.Slot || w.Slot.Length == 0); })) return; if (rank == 3) Add(l, 1, "unseen", "Do you wear " + Plan.Nice(best.Wear.Name) + "? I can’t see it", "Open your inventory once, or tick it", best, null); else if (rank == 2) Add(l, 1, "unseen", "Did you " + Small(best.Do) + "? I can’t see it", best.Spirit + " Spirit" + Where(best) + ". Tick it, or press Import in Path of Building", best, null); else if (rank == 1) Add(l, 1, "unseen", "Do you use " + Plan.Nice(best.Gem.Name) + "? I can’t see it", "Open your skills once, or tick it", best, null);
         }
         static string Few(List<string> l) { return l[0] + ". " + l[1] + (l.Count > 2 ? ", and " + (l.Count - 2) + " more" : ""); }
         static void Add(List<Warning> l, int level, string id, string text, string why, Step s, Known k) { Warning w = new Warning(); w.Id = id; w.Level = level; w.Text = text; w.Why = why; w.Step = s; if (k != null) { w.At = k.At; w.From = k.From; } l.Add(w); }

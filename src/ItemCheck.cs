@@ -11,7 +11,11 @@ namespace BuildGuide
         /// <summary>What time it is. Only the tests change it.</summary>
         public static Func<DateTime> Clock = delegate { return DateTime.Now; };
         /// <summary>guide holds build, character and level. Null when there is nothing to say: currency, maps.</summary>
-        public static Verdict Judge(Item item, Guide guide) { return item == null || guide == null ? null : new Judgement(item, guide, Clock()).Say(); }
+        public static Verdict Judge(Item item, Guide guide) { return Judge(item, guide, null); }
+        /// <summary>at: the slot of the inventory the mouse was over when he pressed Ctrl+C, so it is the thing he wears there. "": not over a worn one, null: nobody knows.</summary>
+        /// <summary>A picture shows only which bases a thing can be, "Shortsword|Golden Blade". Those he can't wear yet are out.</summary>
+        public static List<string> Bases(string names, int level) { List<string> l = new List<string>(names.Split('|')), can = l.FindAll(delegate(string x) { Game.BaseInfo b = Game.Base(x); return b == null || b.Level <= level; }); return can.Count > 0 ? can : l; }
+        public static Verdict Judge(Item item, Guide guide, string at) { return item == null || guide == null ? null : new Judgement(item, guide, Clock(), at).Say(); }
     }
 
     sealed class Verdict
@@ -30,7 +34,7 @@ namespace BuildGuide
     sealed class VerdictRow { public string Name = "", Has = "", Needs = ""; public State Fit; }     // Fit: Done = good enough, Now = too low
 
     /// <summary>One item, one answer.</summary>
-    sealed class Judgement
+    sealed partial class Judgement
     {
         /// <summary>A place on the character the item could go to: what the build wants there now, and what is worn there. Wish: the place of the build it stands for, another one when he put his rings the other way round. Ticked: he said that he wears this one, its rolls aren't known. Nothing worn, ticked or Empty: nobody knows.</summary>
         sealed class Seat { public string Place = "", Wish = ""; public List<Wear> Wants = new List<Wear>(); public Wear Want, RunePlan, Ticked; public Mark Mark; public Worn Source; public Item Worn; public bool Empty; public bool Dim { get { return Worn != null && Worn.NameOnly; } } }      // Wants: best one first. Want: the one to talk about, not one he skipped. Dim: known by name only, there is nothing to compare with
@@ -40,11 +44,11 @@ namespace BuildGuide
         const double Margin = 8;                       // in points: 1 point is worth 1 life. Below it two items count as equal
         static readonly CultureInfo En = CultureInfo.InvariantCulture; static readonly string[] Attributes = { "Strength", "Dexterity", "Intelligence" };
         static readonly string[] Hands = { "Weapon", "Offhand", "Weapon set 2", "Offhand set 2" };
-        readonly Item item; readonly Guide guide; readonly Build build; readonly Character me; readonly DateTime now; readonly int level, stage; readonly bool before, made; readonly Verdict v = new Verdict(); readonly List<Seat> seats = new List<Seat>();
+        readonly Item item; readonly Guide guide; readonly Build build; readonly Character me; readonly DateTime now; readonly string at; readonly int level, stage; readonly bool before, made; readonly Verdict v = new Verdict(); readonly List<Seat> seats = new List<Seat>();
         // stage: the level whose gear and gems count. Lower than his own (before) as long as the big change of the tree isn't made. made: the Guide doesn't know yet that it is
-        public Judgement(Item item, Guide guide, DateTime now)
+        public Judgement(Item item, Guide guide, DateTime now, string at = null)
         {
-            this.item = item; this.guide = guide; build = guide.Build; me = guide.Me; this.now = now; level = Math.Max(1, me.Level); stage = Math.Max(1, guide.BuildLevel); if (stage < level && Changed()) { made = true; stage = level; } before = stage < level;
+            this.item = item; this.at = at; this.guide = guide; build = guide.Build; me = guide.Me; this.now = now; level = Math.Max(1, me.Level); stage = Math.Max(1, guide.BuildLevel); if (stage < level && Changed()) { made = true; stage = level; } before = stage < level;
         }
         /// <summary>He wears a unique that only the new setup has: then the change is made, whatever the tree says.</summary>
         bool Changed()
@@ -57,7 +61,8 @@ namespace BuildGuide
         Verdict Answer()
         {
             v.Title = item.Title + (item.GemLevel > 0 ? ", level " + item.GemLevel : ""); v.Slot = item.Slot; if (me.Class.Length > 0 && !guide.Fits && (item.IsGem || item.Slot.Length > 0)) return Set("Another class", Tone.Info, "You play " + One(me.Class) + ", " + build.Name + " needs " + One(build.Class), "Pick another build in the settings"); if (item.IsGem) return Gem(); if (item.Rarity == "Currency") return Loose(); if (item.Slot.Length == 0) return Mentioned();
-            foreach (string p in Places(item)) seats.Add(Sit(p, p)); Settle(); if (!item.Identified) return Hidden(); return Gear();
+            foreach (string p in Places(item)) seats.Add(Sit(p, p)); Seat here = Here(); if (here != null) { own = here.Place; for (int i = 0; i < seats.Count; i++) seats[i] = Sit(seats[i].Place); if (item.Slot != "Weapon" && item.Slot != "Offhand") Match(); return Mine(seats.Find(delegate(Seat x) { return x.Place == own; })); }
+            Settle(); if (!item.Identified) return Hidden(); return Gear();
         }
         /// <summary>Three reasons at most, and the one that says what it was compared with is never the one that is left out.</summary>
         Verdict Set(string word, Tone tone, params string[] why)
@@ -81,15 +86,19 @@ namespace BuildGuide
         /// <summary>Rings, charms, jewels and coins fit in any of their places, and he put them where he liked. So each wish goes to the place that has it already.</summary>
         void Settle()
         {
-            if (seats.Count < 2 || item.Slot == "Weapon" || item.Slot == "Offhand") return; for (int i = 0; i < seats.Count; i++)
-            {
-                if (Fits(seats[i], seats[i].Worn)) continue; int j = seats.FindIndex(delegate(Seat x) { return Fits(seats[i], x.Worn) && !Fits(x, x.Worn); }); if (j >= 0) { Swap(i, j); i = -1; }      // one more is right now, so this comes to an end
-            }
+            if (seats.Count < 2 || item.Slot == "Weapon" || item.Slot == "Offhand") return; Match();
             // the places that are still open are all the same too: the wish this item comes closest to goes where the weakest one is
             Seat wish = null, none = new Seat(); none.Place = "none"; none.Empty = true; double most = 0, gain = 0, bare = Weigh(none, null).Sum; List<Seat> open = seats.FindAll(Vacant);
             foreach (Seat x in open) { double d = x.Want == null ? -1000 : Weigh(none, x.Want).Sum - bare + (Fits(x, item) ? 1000 : 0); if (wish == null || d > most + 0.01) { wish = x; most = d; } }
             foreach (Seat x in open) { double d = Weigh(x, wish.Want).Sum + (x.Empty ? 1 : 0); if (aim == null || d > gain + 0.01 || x == wish && d > gain - 0.01) { aim = x; gain = d; } }      // as good: its own place
             if (wish != aim) { int to = seats.IndexOf(aim); Swap(seats.IndexOf(wish), to); aim = seats[to]; }
+        }
+        void Match()
+        {
+            for (int i = 0; i < seats.Count; i++)
+            {
+                if (Fits(seats[i], seats[i].Worn)) continue; int j = seats.FindIndex(delegate(Seat x) { return Fits(seats[i], x.Worn) && !Fits(x, x.Worn); }); if (j >= 0) { Swap(i, j); i = -1; }      // one more is right now, so this comes to an end
+            }
         }
         Seat aim;                                      // the best place for one more ring, charm or jewel. Null when all have what they need
         /// <summary>What is worn there is known, and it isn't what the build wants there.</summary>
@@ -106,13 +115,33 @@ namespace BuildGuide
                 s.Wants.Sort(delegate(Wear x, Wear y) { return y.Level != x.Level ? y.Level.CompareTo(x.Level) : build.Gear.IndexOf(x).CompareTo(build.Gear.IndexOf(y)); }); s.Want = m = s.Wants.Find(delegate(Wear x) { Step t = StepOf(x); return t == null || guide.StateOf(t) != State.Skipped; }) ?? m;
                 foreach (Wear x in build.Gear) if (x.Slot == wish && x.Runes.Count > 0 && Open(x) && (x == m || x.RuneOnly && x.Level >= m.Level)) s.RunePlan = x;
             }
-            Worn have; if (me.Gear.TryGetValue(place, out have))
+            Worn have; DateTime looked; if (me.Gear.TryGetValue(place, out have))
             {
-                s.Source = have; s.Worn = ItemText.Parse(have.Text); s.Empty = have.Text.Length == 0; if (s.Dim && s.Worn.Class.Length == 0) foreach (Wear x in build.Gear) if (Is(x, s.Worn) && Game.Base(x.Base) != null) s.Worn.Class = Game.Base(x.Base).Class;      // sword or staff: that much the build knows
+                s.Source = have.From != Sources.Screen || !me.LookedAt.TryGetValue(place, out looked) || looked < have.At ? have : new Worn { Slot = place, Text = have.Text, From = have.From, At = looked }; s.Worn = ItemText.Parse(have.Text); s.Empty = have.Text.Length == 0; if (s.Dim && s.Worn.Class.Length == 0) foreach (Wear x in build.Gear) if (Is(x, s.Worn) && Game.Base(x.Base) != null) s.Worn.Class = Game.Base(x.Base).Class;      // sword or staff: that much the build knows
             }
-            foreach (Wear x in s.Wants) { Step t = StepOf(x); Mark m; if (Is(x, s.Worn) || !Named(x) && s.Worn != null && Good(x, s.Worn) || t == null || !me.Marks.TryGetValue(t.Id, out m) || m.Skipped || m.From != Sources.You && m.From != Sources.Copy || s.Source != null && m.At <= s.Source.At) continue; s.Ticked = x; s.Mark = m; s.Worn = null; s.Source = null; s.Empty = false; return s; }      // his own word, and newer than what was imported
+            else if (me.LookedAt.TryGetValue(place, out looked) && looked >= me.PobAt)
+            {
+                string b; if (me.Bases.TryGetValue(place, out b)) s.Worn = Unread(b); if (s.Worn != null || me.Empty.Contains(place)) { s.Empty = s.Worn == null; s.Source = new Worn { Slot = place, From = Sources.Screen, At = looked }; }
+            }
+            if (place == own) { if (!Same(s.Worn, item)) s.Source = null; s.Worn = item; s.Empty = false; return s; }
+            foreach (Wear x in s.Wants) { Step t = StepOf(x); Mark m; if (Is(x, s.Worn) || !Named(x) && s.Worn != null && Good(x, s.Worn) || t == null || !me.Marks.TryGetValue(t.Id, out m) || m.Skipped || m.From != Sources.You && m.From != Sources.Copy || s.Source != null && m.At <= s.Source.At || me.LookedAt.TryGetValue(place, out looked) && m.At <= looked) continue; s.Ticked = x; s.Mark = m; s.Worn = null; s.Source = null; s.Empty = false; return s; }      // his own word, and newer than what was imported
             int known = 0; foreach (Worn x in me.Gear.Values) if (x.From == Sources.Pob) known++; if (s.Source == null) s.Empty = known >= 3; return s;       // the character was imported, but nothing was in this place
         }
+        string own = "";                               // the place he wears this very item in, when the mouse has told it
+        /// <summary>The place under the mouse. A weapon place shows the set in use, and nobody knows which one that is: there the thing itself tells it. The shadow of a two-hander stands for its other hand.</summary>
+        Seat Here()
+        {
+            if (string.IsNullOrEmpty(at)) return null; string p = Item.TwoHands(item.Class) ? at.Replace("Offhand", "Weapon") : at, q = p.EndsWith(" set 2", StringComparison.Ordinal) ? p.Substring(0, p.Length - 6) : p + " set 2"; Seat a = seats.Find(delegate(Seat x) { return x.Place == p; }), b = seats.Find(delegate(Seat x) { return x.Place == q; }); return a != null && b != null && !Mostly(a) && Mostly(b) ? b : a;
+        }
+        /// <summary>As far as anybody knows, this very item is there.</summary>
+        bool Mostly(Seat s) { return Same(s.Worn, item) || Could(s, item) || s.Dim && item.Name.Length > 0 && s.Worn.Rarity == item.Rarity && Plain(s.Worn.Name) == Plain(item.Name); }
+        /// <summary>A thing that is no unique, of which only a picture is known. Without rarity and name, Raw has all bases it can be, "" when nobody can name it at all.</summary>
+        Item Unread(string bases)
+        {
+            Item i = new Item(); i.NameOnly = true; List<string> l = ItemCheck.Bases(bases, level); if (l.Count == 1) i.Base = l[0]; Game.BaseInfo any = Game.Base(l[0]); if (any != null) i.Class = any.Class; i.Raw = string.Join("|", l.ToArray()); return i;
+        }
+        /// <summary>He wears something of this kind there, and nobody has read it yet: most likely it is this very item.</summary>
+        static bool Could(Seat s, Item i) { return s.Dim && s.Worn.Rarity.Length == 0 && (s.Worn.Raw.Length == 0 || i.Rarity != "Unique" && i.Base.Length > 0 && Array.IndexOf(s.Worn.Raw.Split('|'), i.Base.Replace("Runemastered ", "").Replace("Runeforged ", "")) >= 0); }
         /// <summary>What the build wants there now.</summary>
         Wear At(string place)
         {
@@ -123,8 +152,10 @@ namespace BuildGuide
         /// <summary>The build wants it later: at another level, or when something else is done.</summary>
         bool Later(Wear w) { return w.Level > stage || !Open(w) && (w.Until == 0 || w.Until >= stage); }
         /// <summary>"Put them on when you have Way of the Stonefist". Empty when its level is all that is missing.</summary>
-        string Until(Step s, string put) { Step f = made ? null : guide.WaitsFor(s); return f == null ? "" : f.Take != null ? put + " when you have " + Plan.NameOf(f.Take, build.Class) : "First: " + f.Do; }
-        static bool Pair(Wear w) { return w.Slot == "Gloves" || w.Slot == "Boots"; }
+        string Until(Step s, string put) { Step f = made ? null : guide.WaitsFor(s); return f == null ? "" : After(f, put); }
+        string After(Step f, string put) { return f.Take != null ? put + " when you have " + Plan.NameOf(f.Take, build.Class) : "First: " + f.Do; }
+        static bool Pair(Wear w) { return Pair(w.Slot); }
+        static bool Pair(string slot) { return slot == "Gloves" || slot == "Boots"; }
         /// <summary>For an entry that only changes runes: the entry with the item itself.</summary>
         Wear Main(Wear w) { if (!w.RuneOnly) return w; Wear best = null; foreach (Wear x in build.Gear) if (x.Slot == w.Slot && !x.RuneOnly && x.Level <= w.Level && (best == null || x.Level >= best.Level)) best = x; return best ?? w; }
 
@@ -171,10 +202,10 @@ namespace BuildGuide
         /// <summary>The item he already wears. Known by name only until now: most likely it is that one, and the App keeps the new text. "Fists of Stone" are always his own, whatever is known.</summary>
         Verdict Mine(Seat s)
         {
-            v.Slot = s.Place; v.Mine = true; Wear w = s.Want, later = Coming(item.Rarity == "Unique"); string rune = RuneTip(s), again = item.Now == null && (s.Dim || s.Ticked != null) ? "Is it a second one? Then press Ctrl+C on yours too" : "", seen = item.Now == null || Same(s.Worn, item) ? Seen(s) : "I didn’t know this pair until now"; if (w != null) { v.Level = w.Level; Rows(w, item); }
+            v.Slot = s.Place; v.Mine = true; Wear w = s.Want, later = Coming(item.Rarity == "Unique"); string rune = RuneTip(s), again = own.Length == 0 && item.Now == null && (s.Dim || s.Ticked != null) ? "Is it a second one? Then press Ctrl+C on yours too" : "", seen = item.Now == null || Same(s.Worn, item) ? Seen(s) : "I didn’t know this pair until now"; if (w != null) { v.Level = w.Level; Rows(w, item); }
             if (w != null && (Named(w) ? Any(s.Wants, item) : Good(w, item))) { v.Step = StepOf(w); string low = Low(w, item), first = low.Length > 0 ? low : rune.Length > 0 ? rune : "It is what the build wants now", next = low.Length > 0 && rune.Length > 0 ? rune : again; return Set("You wear this already", Tone.Good, first, next, seen); }
             if (later != null && Low(later, item).Length == 0) return Set("You wear this already", Tone.Good, "Keep it: the build wants it " + When(later), again, seen); if (w == null) return Set("You wear this already", Tone.Good, "The build wants nothing special here yet", again, seen);
-            return Set("Fine for now", Tone.Info, Named(w) && Is(w, item) ? Lacks(Missing(w, item)) : "The build wants " + Nice(w) + " here", again.Length > 0 ? again : Lookout(w), seen);
+            return Set("Fine for now", Tone.Info, Named(w) && Is(w, item) ? Lacks(Missing(w, item)) : "The build wants " + Nice(w) + " here", again.Length > 0 ? again : seen.Length == 0 && !Named(w) ? Low(w, item) : Lookout(w), seen.Length > 0 || Named(w) ? seen : Lookout(w));
         }
 
         /// <summary>The build wants exactly this one now.</summary>
@@ -245,7 +276,7 @@ namespace BuildGuide
             foreach (Seat s in seats)
             {
                 if (s.Wants.Count == 0 && s.Worn == null && !Always(s.Place) || s.Place.StartsWith("Offhand", StringComparison.Ordinal) && item.Class != "Quiver" && HoldsTwoHander(s.Place) || s.Place.EndsWith("set 2", StringComparison.Ordinal) && (s.Want == null || Named(s.Want) && !Fills(s))) continue;      // the second weapon set is only there for the item the build names
-                if (Fills(s) && (Named(s.Want) ? !Free(s.Want) || s.Worn == null || !s.Dim && Weigh(s, null).Sum < 3 * Margin : !Good(s.Want, item))) { if (locked == null || Named(locked.Want)) locked = s; continue; } if (s.Worn == null && !s.Empty || Hazy(s) != null) { int fit = s.Want == null ? 1 : Named(s.Want) ? 0 : !Good(s.Want, item) ? 2 : s.Ticked != null ? 3 : 4; if (fit > fits) { blind = s; fits = fit; } continue; }
+                if (Fills(s) && (Named(s.Want) ? !Free(s.Want) || s.Worn == null || !s.Dim && Weigh(s, null).Sum < 3 * Margin : !Good(s.Want, item))) { if (locked == null || Named(locked.Want)) locked = s; continue; } if (s.Worn == null && !s.Empty || Hazy(s) != null) { int fit = (s.Want == null ? 1 : Named(s.Want) ? 0 : !Good(s.Want, item) ? 2 : s.Ticked != null ? 3 : 4) + (Could(s, item) ? 5 : 0); if (fit > fits) { blind = s; fits = fit; } continue; }
                 Balance x = Weigh(s, s.Want); if (s.Want != null && !Named(s.Want) && !Fills(s)) { if (Good(s.Want, item)) x.Sum = Math.Max(x.Sum, 0) + 100; else if (Share(s.Want, s.Worn) > Share(s.Want, item) + 0.5) x.Sum = Math.Min(x.Sum, -Margin); }      // it has everything the build asks for, the worn one hasn't. Or the worn one is much closer to it: nothing else makes up for that
                 if (b == null || x.Sum > b.Sum + (s == aim ? -0.01 : 0.01)) { best = s; b = x; }
             }
@@ -256,7 +287,7 @@ namespace BuildGuide
                 string keep = Keep(best); bool less = w != null && !Named(w) && best.Worn != null && w.Stats.Exists(delegate(Stat x) { return x.Must && item.Value(x.Text) < best.Worn.Value(x.Text); });      // less of what the build asks for: he should know
                 v.WearIt = true; return Set(wants.Length > 0 ? "Wear it for now" : "Wear it", Tone.Good, b.Must.Length > 0 ? b.Must : Differences(b, true), keep.Length > 0 ? keep : wants.Length > 0 && !less ? wants : Differences(b, false), Against(best));
             }
-            if (fits == 4 && item.NeedLevel <= level) return Blind(blind); if (later != null) return Save(later);
+            if (fits > 3 && item.NeedLevel <= level) return Blind(blind); if (later != null) return Save(later);
             if (b == null && blind != null) return item.NeedLevel > level ? TooHigh(blind.Want == null || Named(blind.Want) || Good(blind.Want, item) ? "" : Low(blind.Want, item), Unknown(blind)) : Blind(blind);
             if (b == null && locked != null) { v.Slot = locked.Place; v.Level = locked.Want.Level; if (Named(locked.Want)) return Set("Keep the old one", Tone.Bad, "The build needs " + Nice(locked.Want) + " here", Against(locked)); Rows(locked.Want, item); return Set("Keep the old one", Tone.Bad, Low(locked.Want, item), "Yours has all the build asks for here", Against(locked)); }
             if (b == null) return Set("Not for this build", Tone.Bad, "The build has no place for it now", sell); v.Slot = best.Place; Rows(b, w); if (w != null) v.Level = w.Level;
@@ -277,14 +308,14 @@ namespace BuildGuide
         {
             if (s.Dim) return s.Worn; if (!Item.TwoHands(item.Class) || !s.Place.StartsWith("Weapon", StringComparison.Ordinal) || s.Worn != null && Item.TwoHands(s.Worn.Class)) return null; Seat o = Sit(s.Place == "Weapon" ? "Offhand" : "Offhand set 2"); return o.Dim ? o.Worn : null;
         }
-        string Unknown(Seat s) { Item i = Hazy(s); return v.Against = i != null ? "I don’t know the rolls of your " + i.Title + ". Press Ctrl+C on it" : "I don’t know your " + Noun(s.Place, null) + ". Import your character once"; }
+        string Unknown(Seat s) { Item i = Hazy(s); return v.Against = i != null ? "I don’t know the rolls of your " + (i.Title.Length > 0 ? i.Title : Noun(s.Place, i)) + ". Press Ctrl+C on " + (i.Title.Length == 0 && Pair(s.Place) ? "them" : "it") : "I don’t know your " + Noun(s.Place, null) + ". Import your character once"; }
         bool Allowed { get { return item.NeedLevel <= level && (item.Lacks.Count == 0 || Fisted && !item.Lacks.Contains("Level")); } }
         /// <summary>Gloves for a Monk with Way of the Stonefist: they ask for no attributes and turn into something else.</summary>
         bool Fisted { get { return item.Slot == "Gloves" && Fists.Has(guide, me.Gear.ContainsKey("Gloves") ? ItemText.Parse(me.Gear["Gloves"].Text) : null); } }
         /// <summary>Nobody knows what is worn there, or only its name. Say so, and say only what the item itself shows.</summary>
         Verdict Blind(Seat s)
         {
-            v.Slot = s.Place; v.Unsure = Allowed && s.Worn == null && !s.Empty && (s.Ticked == null || !Named(s.Ticked)); Wear w = s.Want; string who = s.Ticked != null ? Against(s) : Unknown(s); if (w == null) return Set("Can’t compare yet", Tone.Info, "The build wants nothing special here yet", Best(), who); v.Level = w.Level;
+            v.Slot = s.Place; v.Unsure = Allowed && (s.Worn == null && !s.Empty && (s.Ticked == null || !Named(s.Ticked)) || Could(s, item)); Wear w = s.Want; string who = s.Ticked != null ? Against(s) : Unknown(s); if (w == null) return Set("Can’t compare yet", Tone.Info, "The build wants nothing special here yet", Best(), who); v.Level = w.Level;
             if (Named(w)) return Blocked(null) ? v : Fills(s) ? Set("Can’t compare yet", Tone.Info, Best(), "The build is fine with any good one here", who) : Set("Only for now", Tone.Info, "The build wants " + Nice(w) + " here", Lookout(w), who);
             Rows(w, item); if (!Good(w, item)) return Set("Can’t compare yet", Tone.Info, Low(w, item), Best(), who); if (s.Ticked != null) return Set("Can’t compare yet", Tone.Info, "It has all the build asks for, like yours", "Import your character, then I see both", who); v.Step = StepOf(w); if (Blocked(w)) return v; v.WearIt = true; return Set("Wear it", Tone.Good, "It has all the build asks for here", RollLine(w, null), who);
         }
@@ -342,12 +373,12 @@ namespace BuildGuide
         /// <summary>The first thing the build can't do without that this item lacks. Empty when it has all.</summary>
         string Low(Wear w, Item i)
         {
-            foreach (Stat s in w.Stats)
-            {
-                if (!s.Must || !Short(w, s, i)) continue; double has = i.Value(s.Text); string name = Label(s.Text), want = Show(s.Min, s.Text); if (YesNo(s.Text)) return "It lacks “" + s.Text + "”"; if (has == 0 && Regex.IsMatch(name, "^(gain|recover|regenerate|leech|attacks|enemies|hits|you) ") && s.Text.IndexOf('#') == s.Text.LastIndexOf('#')) return Lacks(s); if (has == 0) return "It lacks " + name + (s.Min > 0 ? ", the build asks for " + want : "");
-                return Counted(name) ? "Only " + Some(has, name) + ", look for " + want : First(name) + " " + Show(has, s.Text) + " is low, look for " + want;
-            }
-            return "";
+            foreach (Stat s in w.Stats) if (s.Must && Short(w, s, i)) return Low(s, i); return "";
+        }
+        static string Low(Stat s, Item i)
+        {
+            double has = i.Value(s.Text); string name = Label(s.Text), want = Show(s.Min, s.Text); if (YesNo(s.Text)) return "It lacks “" + s.Text + "”"; if (has == 0 && Regex.IsMatch(name, "^(gain|recover|regenerate|leech|attacks|enemies|hits|you) ") && s.Text.IndexOf('#') == s.Text.LastIndexOf('#')) return Lacks(s); if (has == 0) return "It lacks " + name + (s.Min > 0 ? ", the build asks for " + want : "");
+            return Counted(name) ? "Only " + Some(has, name) + ", look for " + want : First(name) + " " + Show(has, s.Text) + " is low, look for " + want;
         }
         /// <summary>Things that come in ones and twos: "Only 1 socket, look for 2".</summary>
         static bool Counted(string name) { return Regex.IsMatch(name, "(lines|levels|slots|sockets)$"); }
@@ -629,7 +660,7 @@ namespace BuildGuide
         /// <summary>"Compared with your gloves from Path of Building, 2 days ago". For a name without rolls: "You wear Agnar, seen in your inventory, 3 minutes ago".</summary>
         string Against(Seat s)
         {
-            if (s.Ticked != null) return v.Against = "You ticked “" + StepOf(s.Ticked).Do + "”, " + Ago(s.Mark.At); if (s.Dim) return v.Against = "You wear " + s.Worn.Title + ", " + Where(s.Source.From, s.Source.At, "your inventory");
+            if (s.Ticked != null) return v.Against = "You ticked “" + StepOf(s.Ticked).Do + "”, " + Ago(s.Mark.At); if (s.Dim) return v.Against = (s.Worn.Name.Length > 0 ? "You wear " + s.Worn.Title : s.Worn.Base.Length > 0 && !Pair(s.Place) ? "You wear " + One(s.Worn.Title) : "Your " + Noun(s.Place, s.Worn) + (Pair(s.Place) ? " aren’t" : " isn’t") + " read yet") + ", " + Where(s.Source.From, s.Source.At, "your inventory");
             if (s.Worn == null) return v.Against = !s.Empty ? "I don’t know what you wear there yet" : s.Source != null ? "Nothing there yet, " + Where(s.Source.From, s.Source.At, "your inventory") : "You had nothing there (" + Sources.Pob + ", " + Ago(me.PobAt) + ")";
             bool two = !Item.OneHand(item.Class) && item.Slot.EndsWith("1", StringComparison.Ordinal) && seats.FindAll(delegate(Seat x) { return x.Worn != null && !x.Dim && !(Fills(x) && Named(x.Want)); }).Count > 1;
             return v.Against = "Compared with your " + (two ? "weaker " : "") + Noun(s.Place, s.Worn) + " " + Where(s.Source.From, s.Source.At, "your inventory") + (s.Source.At != DateTime.MinValue && (now - s.Source.At).TotalDays >= 7 ? " (old)" : "");
