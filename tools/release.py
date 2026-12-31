@@ -77,7 +77,7 @@ def pack(version, lines, back, before):
     with zipfile.ZipFile('out/BuildGuide.zip', 'w', zipfile.ZIP_DEFLATED) as z:          # the same folders as in the zip made by hand
         z.writestr(top + EXE, exe)
         if os.path.exists('README.txt'): t = open('README.txt', encoding='utf-8-sig').read(); z.writestr(top + 'README.txt', re.sub(r'(SHA-256 of [^:\n]*: )\S+', lambda m: m[1] + sha, t).replace('\r\n', '\n').replace('\n', '\r\n'))
-        for f in sorted(set(git('ls-files', '-z').split('\0')) | {'data/' + x for x in os.listdir('data') if x.startswith('build-')}):
+        for f in sorted(set(git('ls-files', '-z').split('\0')) | {'data/' + x for x in os.listdir('data') if x.startswith('build-') or x == 'prices.gz'}):
             if f and f != 'data/art.bin' and os.path.isfile(f): z.write(f, top + 'source code/' + f)
     open('out/version.txt', 'w', encoding='utf-8', newline='\n').write('version=%s\nsha256=%s\nsize=%d\n' % (version, sha, len(exe)) + ''.join('new=%s\n' % l for l in lines))
     open('out/notes.md', 'w', encoding='utf-8').write(''.join('- %s\n' % l for l in lines) + '\nThe program finds this version by itself: press Update in the overlay. New here? Load BuildGuide.zip, unpack it and start "Build Guide.exe".\n\nSHA-256 of the exe: `%s`\n' % sha)
@@ -90,6 +90,7 @@ def main():
         git('restore', '--source=v' + back, '--staged', '--worktree', '--', '.', *KEEP); lines = ['Back to how it was in %s' % back]
     else:
         last = run('git', 'describe', '--tags', '--abbrev=0', '--match', 'v*').stdout.strip(); lines = news(git('log', '-n', '20', '--format=%B%x00', *([last + '..HEAD'] if last else ['-n', '1'])).split('\0'))
+    if os.path.exists('tools/prices.py'): print(run(sys.executable, 'tools/prices.py', 'pack').stdout)          # the prices of today go into the program
     make(version, os.environ.get('GITHUB_REPOSITORY', ''))
     if WINDOWS: tryout()
     if os.path.exists('tools/check-build.py'):          # what it finds is worth a look, but no reason to hold the version back

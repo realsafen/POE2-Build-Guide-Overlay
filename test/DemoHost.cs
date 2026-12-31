@@ -149,7 +149,7 @@ case "worn": { Seen x = new Seen(); foreach (string q in v.Split(';')) { string[
         }
 
         [STAThread] static void Main(string[] a)
-        { Pics.Load();
+        { Pics.Load(); Prices.Open(a[0] + "\\prices");
             Native.UseRealPixels(); Application.EnableVisualStyles(); List<string> files = new List<string>(a); files.RemoveAt(0); DemoHost h = new DemoHost(a[0], files.ToArray()); h.Overlay = new Overlay(h); h.updater = new Updater(a[0], delegate(Action x) { h.Overlay.BeginInvoke(x); }); h.Pops = new PopWindow(h); IntPtr make = h.Overlay.Handle, pop = h.Pops.Handle; h.Overlay.Appear(true); string orders = Path.Combine(a[0], "do.txt"); int slow = 0;
             Timer t = new Timer(); t.Interval = 50; t.Tick += delegate
             {

@@ -8,7 +8,7 @@ namespace BuildGuide
     /// <summary>One slot: what the build wants there now, what he wears, and what that means. Word: "Done", "Wrong item", "Empty", "Fire resistance too low", "Not read yet". Line: one short sentence more. Rows: the stats the build asks for, with his.</summary>
     sealed class GearReport
     {
-        public string Slot = "", Word = "", Line = "", From = ""; public Wear Want; public Item Have; public GearState State; public Tone Tone; public List<VerdictRow> Rows = new List<VerdictRow>();      // Want: rings, charms and jewels can lie in any order, so this is the wish that belongs to the thing in this place. When State is Right he has fulfilled exactly this one
+        public string Slot = "", Word = "", Line = "", From = ""; public Wear Want; public Item Have; public GearState State; public bool Has; public Tone Tone; public List<VerdictRow> Rows = new List<VerdictRow>();      // Want: rings, charms and jewels can lie in any order, so this is the wish that belongs to the thing in this place. When State is Right he has fulfilled exactly this one
         public DateTime At, Seen;                      // At, From: how old his item's text (or his tick) is, and where it came from. Seen: when a picture last showed the slot, MinValue: never
         public string Id = "", Do = "", Why = ""; public int Rank;      // only for notices. Id: stays the same as long as the thing does. Rank: 0 is the most important
     }
@@ -195,7 +195,7 @@ namespace BuildGuide
         /// <summary>He wears something else. When he has the right one already, that is worth a word.</summary>
         GearReport Owned(Seat s, Wear w)
         {
-            Step t = StepOf(w); bool has = me.Off.Exists(delegate(Worn x) { Item i = ItemText.Parse(x.Text); return i != null && Array.IndexOf(GearCheck.Mates(s.Place), x.Slot) >= 0 && (Is(w, i) || !Named(w) && Good(w, i)); }) || t != null && me.Marks.ContainsKey(t.Id) && !me.Marks[t.Id].Skipped; if (!has) return r; if (item.Rarity != "Unique") r.Tone = Tone.Info; return Tell(1, "wrong", "Put " + Nice(w) + " on", w, "You have it, but you wear " + (item.Title.Length > 0 ? item.Title : "something else"));      // a rare thing instead of the unique: he will have thought about it
+            Step t = StepOf(w); bool has = me.Off.Exists(delegate(Worn x) { Item i = ItemText.Parse(x.Text); return i != null && Array.IndexOf(GearCheck.Mates(s.Place), x.Slot) >= 0 && (Is(w, i) || !Named(w) && Good(w, i)); }) || t != null && me.Marks.ContainsKey(t.Id) && !me.Marks[t.Id].Skipped; r.Has = has; if (!has) return r; if (item.Rarity != "Unique") r.Tone = Tone.Info; return Tell(1, "wrong", "Put " + Nice(w) + " on", w, "You have it, but you wear " + (item.Title.Length > 0 ? item.Title : "something else"));      // a rare thing instead of the unique: he will have thought about it
         }
         GearReport Tell(int rank, string kind, string what, Wear w, string line = null) { r.Rank = rank; r.Id = "gear:" + r.Slot + ":" + kind + ":" + w.Id; r.Do = what; r.Why = line ?? r.Line; if (r.Tone == Tone.Step) r.Tone = Tone.Info; return r; }
         /// <summary>The next entry of the build for this place, when he wears it already. A much later one, or one for another place, doesn't count.</summary>

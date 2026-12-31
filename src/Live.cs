@@ -17,7 +17,7 @@ namespace BuildGuide
     {
         public const string ListFile = "live.json"; const string Host = "https://raw.githubusercontent.com/"; const int Most = 64 << 10, MostFile = 2 << 20, MostText = 8 << 20;
         /// <summary>The parts that can be switched off, and how they are called for him.</summary>
-        static readonly string[] Names = { "look", "Looking at your game windows", "bag", "Reading your inventory", "skills", "Reading your skills", "sheet", "Reading your character page", "tree", "Reading the passive tree", "items", "Checking items with Ctrl+C", "file", "Marking points on the game’s tree", "fetch", "Looking for build files in Downloads", "options", "Reading your keys from the game", "art", "Showing the game’s pictures", "builds", "Build fixes without an update" };
+        static readonly string[] Names = { "look", "Looking at your game windows", "bag", "Reading your inventory", "skills", "Reading your skills", "sheet", "Reading your character page", "tree", "Reading the passive tree", "items", "Checking items with Ctrl+C", "file", "Marking points on the game’s tree", "fetch", "Looking for build files in Downloads", "options", "Reading your keys from the game", "art", "Showing the game’s pictures", "prices", "Live prices", "builds", "Build fixes without an update" };
         public sealed class Stop { public string Part = "", Why = ""; public string Name { get { return Names[Array.IndexOf(Names, Part) + 1]; } } }
         sealed class Entry { public string Id = "", File = "", Sha = "", Note = ""; public int Size; }
         /// <summary>One answer. Never changed once it is made, so every thread may read it.</summary>
@@ -62,7 +62,7 @@ namespace BuildGuide
                 dir = folder; now = new Answer(); tag = ""; string f = Path.Combine(dir, ListFile); try { if (!File.Exists(f)) return; string t = File.ReadAllText(f); int e = t.IndexOf('\n'); if (e < 0) return; now = Read(t.Substring(e + 1)); tag = t.Substring(0, e).Trim(); } catch (Exception x) { if (!Mild(x)) throw; Program.Say("live | the kept answer can't be read: " + x.Message); }
             }
         }
-        static bool Mild(Exception x) { return x is IOException || x is UnauthorizedAccessException || x is FormatException || x is IndexOutOfRangeException || x is ArgumentException || x is System.Net.WebException || x is Updater.Trouble; }
+        static bool Mild(Exception x) { return x is IOException || x is InvalidDataException || x is UnauthorizedAccessException || x is FormatException || x is IndexOutOfRangeException || x is ArgumentException || x is System.Net.WebException || x is Updater.Trouble; }
         /// <summary>The builds inside the program, with those in place of them that were repaired since.</summary>
         public static List<Build> Over(List<Build> own)
         {
