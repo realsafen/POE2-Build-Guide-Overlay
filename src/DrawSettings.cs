@@ -29,10 +29,13 @@ namespace BuildGuide
                 y = Row(name, "Level " + c.Level + " " + c.Class + (!c.Mine ? ", maybe somebody else" : c.Seen != DateTime.MinValue ? ", " + Ago(c.Seen) : ""), x, y, e);
             }
 
+            y = Head("Colors", x, y, w); y = Themes(x, y, w); y = Row("The game’s pictures", Live.Off("art") ? "Switched off for now" : set.Pictures ? "Real skills and items" : "Off: the program’s own signs", x, y, Switch("pictures", set.Pictures, r, y, delegate { set.Pictures = !set.Pictures; }));
+
             y = Head("What I see", x, y, w); foreach (Sight q in Eyes()) y = Eye(q, x, y, w); List<KeyValuePair<DateTime, string>> news = Noticed();
             if (news.Count > 0) { y = Head("What I noticed", x, y, w); foreach (KeyValuePair<DateTime, string> n in news) { Put(n.Key.Date == host.Now.Date ? n.Key.ToString("H:mm") : n.Key.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture), 14, false, Ink3, x, y); y = Words(n.Value, 14, false, Ink2, x + 58 * u, y, w - 58 * u, 2) + 2 * u; } }
 
             y = Head("Keys", x, y, w); y = KeyRow("Open and close", "open", set.KeyOpen, x, y, r); y = KeyRow("Lock and unlock", "lock", set.KeyLock, x, y, r); y = KeyRow("Small or big view", "big", set.KeyBig, x, y, r); y = KeyRow("Tick the step", "done", set.KeyDone, x, y, r); y = Words(host.AskingKey.Length > 0 ? "Press the new key now. Esc keeps the old one." : "Click a key, then press the new one.", 13, false, Ink3, x, y, w, 1);
+
 
             y = Head("Window", x, y, w);
             y = Row("Size", "", x, y, Steps("size", (int)Math.Round((wanted > 0 ? wanted : set.Size) * 100) + "%", r, y, delegate(int d) { wanted = (float)Math.Round(Settings.Between((wanted > 0 ? wanted : set.Size) + d * 0.05f, 0.7f, 2f), 2); settle.Stop(); settle.Start(); }));
@@ -61,6 +64,16 @@ namespace BuildGuide
             y = Row("Start with Windows", "", x, y, Switch("start", set.WithWindows, r, y, delegate { set.WithWindows = !set.WithWindows; }));
             y += 4 * u; ButtonRight("quit", "Quit", r, y, delegate { host.Quit(); }); Twice2("reset", "Reset the settings", x, y, delegate { set.Reset(); host.SettingsChanged(); Redraw(); }); y += (ButtonTall + 5) * u; y = Words("A reset keeps the progress of your characters.", 13, false, Ink3, x, y, w, 1) + 8 * u; Rule(x, y, w); y += 8 * u;
             y = Words(Reads(), 13, false, Ink2, x, y, w, 7) + 4 * u; return Words(Legal, 12, false, Ink3, x, y, w, 2) + 5 * u;
+        }
+        /// <summary>The eight colour sets, each as a small sample of itself. A click changes everything at once.</summary>
+        float Themes(float x, float y, float w)
+        {
+            float gap = 8 * u, tw = (w - 3 * gap) / 4, h = 40 * u; for (int i = 0; i < Theme.All.Length; i++)
+            {
+                Theme t = Theme.All[i]; float tx = x + i % 4 * (tw + gap), ty = y + i / 4 * (h + gap); string id = "theme " + t.Name; bool on = Theme.Of(set.Theme) == t; Fill(t.Surface, tx, ty, tw, h, 9 * u); Frame(on ? Ink : hover == id ? Ink2 : t.Line, tx, ty, tw, h, 9 * u, on ? 2 : 1.2f); Fill(t.Raised, tx + 8 * u, ty + 9 * u, 22 * u, 22 * u, 6 * u); Frame(t.Rim, tx + 8 * u, ty + 9 * u, 22 * u, 22 * u, 6 * u, 1.2f); Dot(t.Gold, tx + 14.5f * u, ty + 15.5f * u, 9 * u);
+                Put(Fit(t.Name, 13.5f, true, tw - 42 * u), 13.5f, true, Color.White, tx + 37 * u, ty + 10.5f * u); Add(id, new RectangleF(tx, ty, tw, h), delegate { set.Theme = t.Name; host.SettingsChanged(); Redraw(); });
+            }
+            return y + 2 * (h + gap) + 2 * u;
         }
         /// <summary>The page "Speed": what was measured since the start, and whether it is fast enough.</summary>
         float Fast(float y)
@@ -149,7 +162,7 @@ namespace BuildGuide
         float InUse(string t, float right, float y) { float a = PutRight(t, 14, true, Green, right, y + 7 * u); Tick(Green, a - 17 * u, y + 11 * u, 12 * u); return a - 27 * u; }
         float Switch(string name, bool on, float right, float y, Action flip)
         {
-            float w = 38 * u, h = 20 * u, px = right - w, py = y + 6 * u; Fill(on ? Ink2 : Raised, px, py, w, h, h / 2); Dot(on ? Surface : Ink3, on ? px + w - h + 3 * u : px + 3 * u, py + 3 * u, h - 6 * u); float a = PutRight(on ? "On" : "Off", 14, true, on ? Ink : Ink3, px - 8 * u, y + 6.5f * u);
+            float w = 38 * u, h = 20 * u, px = right - w, py = y + 6 * u; Fill(on ? Gold : Raised, px, py, w, h, h / 2); Dot(on ? Surface : Ink3, on ? px + w - h + 3 * u : px + 3 * u, py + 3 * u, h - 6 * u); float a = PutRight(on ? "On" : "Off", 14, true, on ? Ink : Ink3, px - 8 * u, y + 6.5f * u);
             Add(name, new RectangleF(px - 40 * u, y + 1 * u, w + 44 * u, 30 * u), delegate { flip(); host.SettingsChanged(); Redraw(); }); if (hover == name) Fill(Color.FromArgb(40, Ink), px, py, w, h, h / 2); return a - 10 * u;
         }
         float Steps(string name, string value, float right, float y, Action<int> step)

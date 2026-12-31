@@ -16,6 +16,6 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-The names, game data and the small pictures of items (they are only used to recognise what you wear) belong to Grinding Gear Games.
+The names, game data, texts and pictures of skills and items belong to Grinding Gear Games. They are shown so that you find things faster, and used to recognise what you wear. They come from the two projects above, from https://github.com/turlockmike/poe2-ledger and from https://poe2db.tw. In the settings they can be switched off.
 The shapes of the game's digits and letters, used to read numbers from a picture, were drawn from the font Fontin by Jos Buivenga (exljbris), which is free to use. The font itself isn't in here.
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

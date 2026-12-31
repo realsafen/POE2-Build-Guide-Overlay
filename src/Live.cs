@@ -17,7 +17,7 @@ namespace BuildGuide
     {
         public const string ListFile = "live.json"; const string Host = "https://raw.githubusercontent.com/"; const int Most = 64 << 10, MostFile = 2 << 20, MostText = 8 << 20;
         /// <summary>The parts that can be switched off, and how they are called for him.</summary>
-        static readonly string[] Names = { "look", "Looking at your game windows", "bag", "Reading your inventory", "skills", "Reading your skills", "sheet", "Reading your character page", "tree", "Reading the passive tree", "items", "Checking items with Ctrl+C", "file", "Marking points on the game’s tree", "fetch", "Looking for build files in Downloads", "options", "Reading your keys from the game", "builds", "Build fixes without an update" };
+        static readonly string[] Names = { "look", "Looking at your game windows", "bag", "Reading your inventory", "skills", "Reading your skills", "sheet", "Reading your character page", "tree", "Reading the passive tree", "items", "Checking items with Ctrl+C", "file", "Marking points on the game’s tree", "fetch", "Looking for build files in Downloads", "options", "Reading your keys from the game", "art", "Showing the game’s pictures", "builds", "Build fixes without an update" };
         public sealed class Stop { public string Part = "", Why = ""; public string Name { get { return Names[Array.IndexOf(Names, Part) + 1]; } } }
         sealed class Entry { public string Id = "", File = "", Sha = "", Note = ""; public int Size; }
         /// <summary>One answer. Never changed once it is made, so every thread may read it.</summary>

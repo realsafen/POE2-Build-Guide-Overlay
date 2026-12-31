@@ -44,6 +44,7 @@ It never reads the game's memory, never presses a key, and never opens Path of B
 | Pob.cs, BuildFile.cs | Path of Building codes and files, the game's `.build` files |
 | PobLive.cs, Watcher.cs | the import file, and the table which quest reward proves which quest. Watcher looks every 2 seconds whether a file is new |
 | Overlay.cs, Draw*.cs, PopWindow.cs | everything you see |
+| Pics.cs | the game's pictures (`data/art.bin`, made by `tools/make-art.py`), the program's own signs, one sentence for each skill (`data/says.gz`), and the eight colour themes |
 | Shelf.cs, Fetch.cs | the loaded builds; finds the files you download from a page that programs may not read |
 | GameOptions.cs | the five keys and the dialogue option from the game's settings file |
 | Speed.cs | how long things took, for the page "Speed" and the diary |

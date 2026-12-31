@@ -78,7 +78,7 @@ def pack(version, lines, back, before):
         z.writestr(top + EXE, exe)
         if os.path.exists('README.txt'): t = open('README.txt', encoding='utf-8-sig').read(); z.writestr(top + 'README.txt', re.sub(r'(SHA-256 of [^:\n]*: )\S+', lambda m: m[1] + sha, t).replace('\r\n', '\n').replace('\n', '\r\n'))
         for f in sorted(set(git('ls-files', '-z').split('\0')) | {'data/' + x for x in os.listdir('data') if x.startswith('build-')}):
-            if f and os.path.isfile(f): z.write(f, top + 'source code/' + f)
+            if f and f != 'data/art.bin' and os.path.isfile(f): z.write(f, top + 'source code/' + f)
     open('out/version.txt', 'w', encoding='utf-8', newline='\n').write('version=%s\nsha256=%s\nsize=%d\n' % (version, sha, len(exe)) + ''.join('new=%s\n' % l for l in lines))
     open('out/notes.md', 'w', encoding='utf-8').write(''.join('- %s\n' % l for l in lines) + '\nThe program finds this version by itself: press Update in the overlay. New here? Load BuildGuide.zip, unpack it and start "Build Guide.exe".\n\nSHA-256 of the exe: `%s`\n' % sha)
     json.dump({'version': version, 'back': back, 'before': before}, open('out/release.json', 'w')); summary('Version %s is built: %d bytes, SHA-256 %s' % (version, len(exe), sha))

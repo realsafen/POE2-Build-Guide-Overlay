@@ -67,7 +67,7 @@ namespace BuildGuide
         {
             const float Pad = 18; float x = Pad * u, y = 11 * u, w = (Broad - 2 * Pad) * u; if (now == null) return y; Add("pop", new RectangleF(0, 0, Broad * u, 2000 * u), delegate { Next(); });
             if (now.Tone == Tone.Good) { Tick(Green, x, y + 9 * u, 19 * u); y = Words(now.Title, 23, true, Green, x + 27 * u, y, w - 27 * u, 2); } else y = Words(now.Title, 23, true, ToneColor(now.Tone), x, y, w, 2);
-            for (int i = 0; i < Math.Min(3, now.Lines.Count); i++) { PopLine l = now.Lines[i]; y += (i == 0 ? 4 : 8) * u; y = Words(l.Text, 17.5f, true, Ink, x, y, w, 2); y = Words(l.Why, 14.5f, false, Ink2, x, y, w, 2); }
+            for (int i = 0; i < Math.Min(3, now.Lines.Count); i++) { PopLine l = now.Lines[i]; y += (i == 0 ? 6 : 10) * u; float size = 44 * u, k = x + size + 12 * u, top = y; Step s = l.Step; bool face = s != null; if (face) Tile(Overlay.PicOf(s), Overlay.SignOf(s), Overlay.InkOf(s), Rim, x, y + 1 * u, size, size); else k = x; y = Words(l.Text, 17, true, Ink, k, y, x + w - k, 2); y = Words(l.Why, 14, false, Ink2, k, y, x + w - k, 2); if (face) y = Math.Max(y, top + size + 2 * u); }
             int more = now.More + Math.Max(0, now.Lines.Count - 3); if (more > 0) y = Words("And " + more + " more in the overlay", 14, false, Ink3, x, y + 8 * u, w, 1); return y + 13 * u;
         }
     }

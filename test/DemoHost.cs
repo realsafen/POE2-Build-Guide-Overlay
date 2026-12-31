@@ -67,7 +67,7 @@ case "worn": { Seen x = new Seen(); foreach (string q in v.Split(';')) { string[
                 case "copied": { string[] p = v.Split('|'); GearCheck.Wear(me, p[0], ItemText.Parse(p[1].Replace("\\n", "\n")), Sources.Copy, Now.AddDays(-int.Parse(p[2]))); guide.Refresh(); Overlay.Redraw(); break; }
                 case "filter": guide.Build.Filters.Clear(); foreach (string q in v.Split(';')) { string[] p = q.Split('|'); if (p.Length < 5) continue; FilterTip f = new FilterTip(); f.Name = p[0]; f.By = p[1]; f.Link = p[2]; f.Note = p[3]; f.From = int.Parse(p[4]); guide.Build.Filters.Add(f); } Overlay.Redraw(); break;
                 case "warn": { Type t = Type.GetType("BuildGuide.Fake"); if (t == null) break; List<Warning> l = (List<Warning>)t.GetField("Warnings").GetValue(null); l.Clear(); foreach (string q in v.Split(';')) { string[] p = q.Split('|'); if (p.Length < 6) continue; Warning w = new Warning(); w.Id = "x" + l.Count; w.Level = int.Parse(p[0]); w.Tab = p[1]; w.Slot = p[2]; w.Ask = p[3] == "1"; w.Text = p[4]; w.Why = p[5]; if (w.Ask) w.Step = guide.Steps.Find(delegate(Step x) { return x.Kind == Kind.Quest; }); if (p.Length > 6) { w.From = p[6]; w.At = Now.AddMinutes(-3); } l.Add(w); } Overlay.Redraw(); break; }
-                case "area": me.Area = v; guide.Refresh(); Overlay.Redraw(); break; case "tips": set.Tips = v == "1"; Overlay.Redraw(); break; case "look": set.Look = v == "1"; Overlay.Redraw(); break; case "ask": AskKey(v); break;
+                case "area": me.Area = v; guide.Refresh(); Overlay.Redraw(); break; case "tips": set.Tips = v == "1"; Overlay.Redraw(); break; case "look": set.Look = v == "1"; Overlay.Redraw(); break; case "theme": set.Theme = v; Overlay.Redraw(); break; case "speeds": Said("SPEED " + BuildGuide.Speed.Text(" ; ")); break; case "ask": AskKey(v); break;
                 // the page that comes by itself. "is" says how the overlay stands now, and what would be saved
                 case "visit": Overlay.Visit(v); break; case "leave": Overlay.Leave(); break; case "stay": Overlay.Stay(); break; case "flip": Overlay.Flip(); break; case "seen": set.Up = v == "1"; Overlay.Appear(set.Up); break;
                 case "is": Said("IS " + v + "\t" + (Overlay.Up ? "up" : "away") + " " + Overlay.Width + "x" + Overlay.Height + "@" + Overlay.Left + "," + Overlay.Top + " visiting " + Overlay.Visiting + " | saved: up " + set.Up + ", big " + set.Big + ", tab " + set.Tab + " | slot \"" + typeof(Overlay).GetField("slot", Hidden).GetValue(Overlay) + "\" scroll " + ((float)typeof(Overlay).GetField("scroll", Hidden).GetValue(Overlay)).ToString("0", CultureInfo.InvariantCulture)); break;
@@ -149,7 +149,7 @@ case "worn": { Seen x = new Seen(); foreach (string q in v.Split(';')) { string[
         }
 
         [STAThread] static void Main(string[] a)
-        {
+        { Pics.Load();
             Native.UseRealPixels(); Application.EnableVisualStyles(); List<string> files = new List<string>(a); files.RemoveAt(0); DemoHost h = new DemoHost(a[0], files.ToArray()); h.Overlay = new Overlay(h); h.updater = new Updater(a[0], delegate(Action x) { h.Overlay.BeginInvoke(x); }); h.Pops = new PopWindow(h); IntPtr make = h.Overlay.Handle, pop = h.Pops.Handle; h.Overlay.Appear(true); string orders = Path.Combine(a[0], "do.txt"); int slow = 0;
             Timer t = new Timer(); t.Interval = 50; t.Tick += delegate
             {
