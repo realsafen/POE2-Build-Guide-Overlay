@@ -36,7 +36,14 @@ namespace BuildGuide
             string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); return home.Length > 0 ? Path.Combine(home, "Downloads") : "";
         }
 
-        /// <summary>In the background. All .build files that came since he opened the page, without those this program writes for the game.</summary>
+        /// <summary>A file from before he opened the page: from the last day when its name has the words of the address in it, or from the last hour. He may have downloaded first, or have opened the page once more.</summary>
+        bool Fits(string name, DateTime at)
+        {
+            if (at >= Since.AddSeconds(-2)) return true; if (at >= Since.AddMinutes(-60)) return true; if (at < Since.AddHours(-24)) return false; string n = name.ToLowerInvariant(); int hits = 0; foreach (string w in Url.Substring(Url.LastIndexOf('/') + 1).ToLowerInvariant().Split('-')) { if (w.Length < 3 || w == "build" || w == "guide") continue; if (n.IndexOf(w, StringComparison.Ordinal) < 0) return false; hits++; } return hits >= 2;
+        }
+        /// <summary>The build a file belongs to, from its name: "Lvl_1-30_-_Cyclone (1)" gives "Cyclone".</summary>
+        static string Of(string file) { string stage, rest; Route.Parts(System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(file).Replace('_', ' '), @"\s*\(\d+\)$", ""), out stage, out rest); return rest.Length > 0 ? rest : stage; }
+        /// <summary>In the background. All .build files that came since he opened the page, and older ones that fit (only the newest build of those), without those this program writes for the game.</summary>
         public List<string> Look()
         {
             List<KeyValuePair<DateTime, string>> l = new List<KeyValuePair<DateTime, string>>(); foreach (string d in places)
@@ -45,12 +52,12 @@ namespace BuildGuide
                 {
                     if (!Directory.Exists(d)) continue; foreach (FileInfo f in new DirectoryInfo(d).GetFiles("*.build"))
                     {
-                        if (!f.Extension.Equals(".build", StringComparison.OrdinalIgnoreCase) || f.Length < 2 || f.Length > Pob.MaxText || f.Name.StartsWith("Build Guide", StringComparison.OrdinalIgnoreCase)) continue; DateTime at = f.CreationTimeUtc > f.LastWriteTimeUtc ? f.CreationTimeUtc : f.LastWriteTimeUtc; if (at >= Since.AddSeconds(-2)) l.Add(new KeyValuePair<DateTime, string>(at, f.FullName));
+                        if (!f.Extension.Equals(".build", StringComparison.OrdinalIgnoreCase) || f.Length < 2 || f.Length > Pob.MaxText || f.Name.StartsWith("Build Guide", StringComparison.OrdinalIgnoreCase)) continue; DateTime at = f.CreationTimeUtc > f.LastWriteTimeUtc ? f.CreationTimeUtc : f.LastWriteTimeUtc; if (Fits(f.Name, at)) l.Add(new KeyValuePair<DateTime, string>(at, f.FullName));
                     }
                 }
                 catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
-            l.Sort(delegate(KeyValuePair<DateTime, string> a, KeyValuePair<DateTime, string> b) { return a.Key != b.Key ? a.Key.CompareTo(b.Key) : string.CompareOrdinal(a.Value, b.Value); }); return l.ConvertAll<string>(delegate(KeyValuePair<DateTime, string> x) { return x.Value; });
+            l.Sort(delegate(KeyValuePair<DateTime, string> a, KeyValuePair<DateTime, string> b) { return a.Key != b.Key ? a.Key.CompareTo(b.Key) : string.CompareOrdinal(a.Value, b.Value); }); if (l.Count > 0) { string newest = Of(l[l.Count - 1].Value); l.RemoveAll(delegate(KeyValuePair<DateTime, string> x) { return x.Key < Since.AddSeconds(-2) && Of(x.Value) != newest; }); } return l.ConvertAll<string>(delegate(KeyValuePair<DateTime, string> x) { return x.Value; });
         }
         /// <summary>The texts of the files. The same stage downloaded twice counts once. names: how the files are called, a stage without a level in its name may have one there.</summary>
         public static string[] Read(List<string> files, out string[] names)

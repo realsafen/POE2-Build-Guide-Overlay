@@ -306,7 +306,13 @@ namespace BuildGuide
             return InOrder(way, left);
         }
         /// <summary>"Endgame - [1.0] Cyclone / Charged Slash" gives "Endgame".</summary>
-        public static string StageName(string title) { int i = title.IndexOf(" - ", StringComparison.Ordinal); return (i > 0 ? title.Substring(0, i) : title).Trim(); }
+        public static string StageName(string title) { string stage, rest; Parts(title, out stage, out rest); return stage; }
+        /// <summary>Which part of a title names the stage and which one the build. The stage stands in front ("Lvl 1-23 - Cyclone") or at the end ("Someone's Permafrost Bolt Witchhunter - Mapping", as Maxroll writes it).</summary>
+        public static void Parts(string title, out string stage, out string rest)
+        {
+            string t = (title ?? "").Trim(); string[] p = t.Split(new string[] { " - " }, StringSplitOptions.None); stage = t; rest = ""; if (p.Length < 2) return; int from, to, last = p.Length - 1, at = Levels(p[0], out from, out to) ? 0 : Levels(p[last], out from, out to) ? last : Rank(p[0]) == 0 && Rank(p[last]) > 0 ? last : Rank(p[0]) > 0 && Rank(p[last]) > 0 && p[last].Length < p[0].Length ? last : 0;
+            stage = p[at].Trim(); rest = (at == 0 ? string.Join(" - ", p, 1, last) : string.Join(" - ", p, 0, last)).Trim();
+        }
         /// <summary>Puts the trees behind each other. Of trees with nearly the same number of points only one can count: the active one, or the one that comes first in the game. The names of the others go to `left`.</summary>
         public static List<Stage> InOrder(List<Stage> way, List<string> left)
         {
