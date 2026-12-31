@@ -15,7 +15,7 @@ namespace BuildGuide
         float Rows(float y)
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u, r = x + w; if (hover != sureAbout) sureAbout = "";
-            Updater up = host.Updater; if (up != null && up.New.Length > 0) y = Ready(up, x, y, w); Put("Build", 13.5f, true, Ink2, x, y); y += Tall(13.5f) + 3 * u;
+            Updater up = host.Updater; if (up != null && up.New.Length > 0) y = Ready(up, x, y, w); foreach (Live.Stop s in Live.Stops) { Dot(Orange, x + 2 * u, y + 7 * u, 8 * u); y = Words(Live.Said(s) + ". It comes back by itself.", 14.5f, false, Ink, x + 18 * u, y, w - 18 * u, 4) + 8 * u; } Put("Build", 13.5f, true, Ink2, x, y); y += Tall(13.5f) + 3 * u;
             foreach (Build b in host.Builds)
             {
                 string id = b.Id; bool used = guide != null ? guide.Build.Id == id : set.Build == id; float e = r; if (used) { if (guide != null) e = ButtonRight("about", "About it", e, y + 2 * u, delegate { slot = "about"; Redraw(); }); e = InUse("In use", e, y); } else e = ButtonRight("use " + id, "Use", r, y + 2 * u, delegate { host.UseBuild(id); Redraw(); }); if (!b.BuiltIn) e = Twice("remove " + id, "Remove", e, y + 2 * u, delegate { host.RemoveBuild(id); }); y = Row(b.Name, b.Guessed ? b.Class + ", levels worked out by the program" : b.Class, x, y, e);
@@ -53,7 +53,7 @@ namespace BuildGuide
             if (up != null)
             {
                 y = Head("Updates", x, y, w); y = Row("Version " + up.Current, up.State, x, y, up.Busy ? r : ButtonRight("check now", "Check now", r, y + 2 * u, delegate { up.Check(); Redraw(); })); if (up.JustUpdated && up.New.Length == 0) y = News(up, x, y, w) + 5 * u;
-                y = Row("Look for updates by itself", "Once a day, on GitHub", x, y, Switch("look for updates", set.UpdateCheck, r, y, delegate { set.UpdateCheck = !set.UpdateCheck; }));
+                y = Row("Look for updates by itself", Live.LookedAt == DateTime.MinValue ? "New versions and build fixes, on GitHub" : "On GitHub, last look at " + Live.LookedAt.ToString("HH:mm"), x, y, Switch("look for updates", set.UpdateCheck, r, y, delegate { set.UpdateCheck = !set.UpdateCheck; }));
                 y = Row("Where from", up.Source.Length > 0 ? "github.com/" + up.Source : "Copy the address of the project on GitHub first", x, y, ButtonRight("source", "Paste", r, y + 2 * u, delegate { host.PasteSource(); Redraw(); }));
             }
 

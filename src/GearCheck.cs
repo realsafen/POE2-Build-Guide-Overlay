@@ -110,7 +110,7 @@ namespace BuildGuide
         }
 
         // ---- the slots --------------------------------------------------------------------------------------------------------
-        static Guide last; static long stamp; static List<GearReport> all;
+        [ThreadStatic] static Guide last; [ThreadStatic] static long stamp; [ThreadStatic] static List<GearReport> all;      // each thread its own: a repaired build is tried out in the background
         /// <summary>All slots in the order of Slots.All. Kept until something changes, so a page may ask as often as it likes.</summary>
         public static List<GearReport> All(Guide guide)
         {

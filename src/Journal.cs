@@ -21,6 +21,7 @@ namespace BuildGuide
         static readonly ConditionalWeakTable<Character, Book> books = new ConditionalWeakTable<Character, Book>(); static readonly object gate = new object();
         public static string Folder = "";                                   // ...\characters, set by Roster. "": nothing is written
         /// <summary>Where one line about a correction goes besides the journal. App: Program.Say.</summary>
+        [ThreadStatic] public static bool Silent;                          // while a repaired build is tried out with a made-up character
         public static Action<string> Diary;
 
         /// <summary>One change. source: one of Sources, or in a few words how the program knows ("check", "picture").</summary>
@@ -28,7 +29,7 @@ namespace BuildGuide
         /// <summary>at: for lines of the log their own time.</summary>
         public static void Write(Character c, string text, string source, DateTime at)
         {
-            if (c == null || string.IsNullOrEmpty(text)) return; text = text.Replace('\r', ' ').Replace('\n', ' ');
+            if (Silent || c == null || string.IsNullOrEmpty(text)) return; text = text.Replace('\r', ' ').Replace('\n', ' ');
             lock (gate)
             {
                 Book b = books.GetOrCreateValue(c); b.Entries.Add(new Entry { At = at, Text = text, Source = source ?? "" }); if (b.Entries.Count > Kept * 2) b.Entries.RemoveRange(0, Kept); b.Waiting.Append(at.ToString("yyyy-MM-dd HH:mm:ss")).Append("  ").Append(text); if (!string.IsNullOrEmpty(source)) b.Waiting.Append("  [").Append(source).Append(']'); b.Waiting.Append("\r\n");

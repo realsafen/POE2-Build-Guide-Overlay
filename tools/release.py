@@ -44,6 +44,7 @@ def make(version, source):
     if not re.fullmatch(r'[\w.-]+/[\w.-]+', source): source = ''
     text = open('src/Version.cs', encoding='utf-8-sig').read(); text, n = re.subn(r'Version = "[^"]*", Source = "[^"]*"', 'Version = "%s", Source = "%s"' % (version, source), text)
     if n != 1: stop('src/Version.cs has changed its form, so the version can\'t be written into it.')
+    text = re.sub(r'Built = "[^"]*"', 'Built = "%s"' % time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime()), text)          # missing in versions up to 1.1.12, which an undo may bring back
     open('src/Version.cs', 'w', encoding='utf-8', newline='').write(text); builds()
     if os.path.exists(EXE): os.remove(EXE)
     r = run('cmd', '/c', '.\\build.bat', stdin=subprocess.DEVNULL) if WINDOWS else run('./make.sh', EXE); print(r.stdout, r.stderr)

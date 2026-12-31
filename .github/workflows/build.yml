@@ -4,7 +4,7 @@ name: Build and publish
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', '.gitignore']
+    paths-ignore: ['**.md', '.gitignore', 'builds/**', 'live/**', 'tools/live.py', '.github/workflows/live.yml']          # a change in builds or live goes out by live.yml, without a new version
   workflow_dispatch:
     inputs:
       back_to:
@@ -38,3 +38,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Try the update from the version before
         run: python tools/release.py check
+      - name: Hand out the builds of this version
+        run: python tools/live.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Can the program read it?
+        run: python tools/live.py check

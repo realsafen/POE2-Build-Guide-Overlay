@@ -63,13 +63,13 @@ Maxroll doesn’t let programs read its pages. So this program never asks that s
 
 ## Updates
 
-Once a day the program looks on this page for a newer version and then shows the button "Update now". One click, and it starts again as the new one. Your settings and your progress stay. You can switch the looking off under Settings.
+Once a day the program looks on this page for a newer version and then shows the button "Update now". One click, and it starts again as the new one. Your settings and your progress stay. Fixes for a build come even without that: the program looks for them every 15 minutes and uses them when you are in a town. If a patch of the game breaks a part of the program, that part can be switched off for everybody from here until it is repaired. You can switch the looking off under Settings.
 
 ## Good to know
 
 - It never reads the game's memory, never presses a key and never asks for a login.
 - It takes one picture of the game for one key you press, never by a timer or a mouse click, as [GGG's rules](https://www.pathofexile.com/developer/docs) ask for. The picture is read at once and thrown away.
-- It goes online only to look for a new version of itself, and sends nothing about you.
+- It goes online only to look on this page for a new version, build fixes and parts to switch off, and sends nothing about you.
 - To build it yourself, double-click `build.bat`. It uses the compiler that is part of Windows. How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). How a new version is made: [HOW-TO-PUBLISH.md](HOW-TO-PUBLISH.md).
 - The passive tree and the game data come from free projects. Their licences: [docs/LICENCES.txt](docs/LICENCES.txt).
 

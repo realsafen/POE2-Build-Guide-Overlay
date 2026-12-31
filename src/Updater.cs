@@ -30,7 +30,7 @@ namespace BuildGuide
         static partial void Also(Uri u, ref bool allowed); static partial void PowerCut(string where);
 
         /// <summary>A sentence for the player.</summary>
-        sealed class Trouble : Exception { public Trouble(string said) : base(said) { } }
+        internal sealed class Trouble : Exception { public Trouble(string said) : base(said) { } }
 
         readonly string folder; readonly Action<Action> onWindow; readonly Timer daily; readonly object files = new object();
         string source = "", state = "", lookedAt = "", was = ""; bool busy, atOnce = Array.IndexOf(Environment.GetCommandLineArgs(), AtOnce) >= 0; Found found; DateTime looked, tried;      // lookedAt: the address `found` came from. was: the version before the last update
@@ -119,7 +119,7 @@ namespace BuildGuide
             public string Write() { StringBuilder b = new StringBuilder("version=" + Text + "\r\nsha256=" + Sha + "\r\nsize=" + Size.ToString(CultureInfo.InvariantCulture) + "\r\n"); foreach (string n in Notes) b.Append("new=" + n + "\r\n"); return b.ToString(); }
         }
         /// <summary>"1.1.7" with all four places, so that 1.1.7 and 1.1.7.0 are the same. Null when it isn't one.</summary>
-        static Version NumberOf(string s) { Version v; return Regex.IsMatch(s ?? "", @"^\d{1,5}(\.\d{1,5}){1,3}\z", RegexOptions.ECMAScript) && Version.TryParse(s, out v) ? new Version(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision)) : null; }
+        internal static Version NumberOf(string s) { Version v; return Regex.IsMatch(s ?? "", @"^\d{1,5}(\.\d{1,5}){1,3}\z", RegexOptions.ECMAScript) && Version.TryParse(s, out v) ? new Version(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision)) : null; }
 
         // ---- what it remembers: update.txt next to the settings -----------------------------------------------------
         string Memo { get { return Path.Combine(folder, "update.txt"); } }
@@ -142,11 +142,26 @@ namespace BuildGuide
         /// <summary>GitHub sends a download on to another address of its own (release-assets.githubusercontent.com at the end of 2026, objects.githubusercontent.com before). Nothing else is followed.</summary>
         static bool Allowed(Uri u) { bool ok = u.Scheme == "https" && u.IsDefaultPort && u.UserInfo.Length == 0 && (u.Host == "github.com" || Regex.IsMatch(u.Host, @"^[a-z0-9-]+\.githubusercontent\.com\z")); Also(u, ref ok); return ok; }
         static readonly int[] Tls = { 3072, 3072 | 12288 };      // 1.2 first: every Windows 10 and 11 speaks it. 1.3 for the day when GitHub wants nothing else
-        static HttpWebResponse Ask(Uri u)
+        /// <summary>For Live: one small file from this page's data, whole in memory. tag: what the page called the copy he has. Null when that is still the newest.</summary>
+        public static byte[] Get(string address, int most, ref string tag)
+        {
+            Uri u = new Uri(address); if (!Allowed(u)) throw new Trouble("The answer came from a strange place (" + u.Host + "), so it was refused");
+            try
+            {
+                using (HttpWebResponse a = Ask(u, tag)) using (MemoryStream m = new MemoryStream())
+                {
+                    if (a.StatusCode == HttpStatusCode.NotModified) return null; if (a.StatusCode != HttpStatusCode.OK || a.ContentLength > most) throw new Trouble("The answer from GitHub makes no sense"); Stopwatch clock = Stopwatch.StartNew(); byte[] b = new byte[16384]; int n;
+                    using (Stream s = a.GetResponseStream()) while ((n = s.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (m.Length > most) throw new Trouble("The file is bigger than announced"); if (clock.ElapsedMilliseconds > 3L * Patience) throw new Trouble("GitHub is too slow right now"); }
+                    if (a.ContentLength >= 0 && a.ContentLength != m.Length) throw new Trouble("The connection broke off"); tag = a.Headers["ETag"] ?? ""; return m.ToArray();
+                }
+            }
+            catch (WebException e) { HttpWebResponse a = e.Response as HttpWebResponse; if (a == null) throw; using (a) if (a.StatusCode == HttpStatusCode.NotModified) return null; throw; }
+        }
+        static HttpWebResponse Ask(Uri u, string tag = "")
         {
             WebException first = null; foreach (int tls in Tls) try
             {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)tls; HttpWebRequest q = (HttpWebRequest)WebRequest.Create(u); q.AllowAutoRedirect = false; q.KeepAlive = false; q.Timeout = q.ReadWriteTimeout = Patience; q.UserAgent = "BuildGuide"; return (HttpWebResponse)q.GetResponse();
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)tls; HttpWebRequest q = (HttpWebRequest)WebRequest.Create(u); q.AllowAutoRedirect = false; q.KeepAlive = false; q.Timeout = q.ReadWriteTimeout = Patience; q.UserAgent = "BuildGuide"; if (tag.Length > 0) q.Headers["If-None-Match"] = tag; return (HttpWebResponse)q.GetResponse();
             }
             catch (WebException e) { if (e.Status != WebExceptionStatus.SecureChannelFailure && e.Status != WebExceptionStatus.SendFailure && e.Status != WebExceptionStatus.ReceiveFailure) throw; first = first ?? e; } catch (NotSupportedException) { }      // a Framework that doesn't know 1.3
             throw first;
