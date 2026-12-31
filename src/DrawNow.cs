@@ -34,7 +34,7 @@ namespace BuildGuide
         }
 
         // ---- now ------------------------------------------------------------------------------------------------
-        float NowTab(float y) { return Rolling(y, slot == "ticked" ? (Func<float, float>)Ticked : slot == "quests" ? (Func<float, float>)Quests : NowList); }
+        float NowTab(float y) { return Rolling(y, slot == "past" && guide.Bygone().Count > 0 ? (Func<float, float>)Bygone : slot == "ticked" ? (Func<float, float>)Ticked : slot == "quests" ? (Func<float, float>)Quests : NowList); }
         float NowList(float y)
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u; bool can = !set.Locked;
@@ -73,7 +73,7 @@ namespace BuildGuide
                 Step s = some[i]; string id = "have " + s.Id, t = Fit(Called(s), 14.5f, true, w - 10 * u); float n = Measure(t, 14.5f, true); if (k > x && k + Measure(t + ",", 14.5f, true) + 7 * u > x + w) { k = x; y += Tall(14.5f) + 3 * u; } bool on = can && hover == id; Put(t, 14.5f, true, on ? Ink : Ink2, k, y);
                 if (on) Fill(Ink, k, y + Tall(14.5f) - 1 * u, n, Math.Max(1, u), 0); if (can) Add(id, new RectangleF(k - 3 * u, y - 2 * u, n + 6 * u, Tall(14.5f) + 4 * u), delegate { guide.Tick(s, Sources.You); Redraw(); }); if (i < some.Count - 1) Put(",", 14.5f, true, Ink3, k + n, y); k += Measure(t + ",", 14.5f, true) + 7 * u;
             }
-            int more = unsure.Count - some.Count; y += Tall(14.5f); if (more > 0) y = Words("And " + more + " more after these", 13, false, Ink3, x, y + 1 * u, w, 1); string hint = set.Look ? Hint("look") : "Switch on “" + LookName + "” in Settings, then gear and gems tick themselves."; return Words(hint.Length > 0 ? hint : Hint("pob"), 13, false, Ink3, x, y + 2 * u, w, 2) + 2 * u;
+            int more = unsure.Count - some.Count; y += Tall(14.5f); if (more > 0) y = Words("And " + more + " more after these", 13, false, Ink3, x, y + 1 * u, w, 1); string hint = set.Look ? Hint("look") : "Switch on “" + LookName + "” in Settings, then gear and gems tick themselves."; return Words(hint, 13, false, Ink3, x, y + 2 * u, w, 2) + 2 * u;
         }
         /// <summary>What not to miss where he is right now: a bonus for good, a quest item to pick up. Gone when it is done.</summary>
         float InArea(float x, float y, float w, bool can)
@@ -101,6 +101,18 @@ namespace BuildGuide
             {
                 Step s = p.Value; if (y > view.Bottom || y + 60 * u < view.Top) { y += Tall(15) + Tall(13) + 15 * u; continue; } float top = y; Rule(x, y, w); y += 7 * u; float end = set.Locked ? x + w : ButtonRight("open " + s.Id, "Not done", x + w, y + 4 * u, delegate { guide.Reopen(s); Redraw(); });
                 float k = Past(s, x, y + 0.5f * u); Put(Fit(s.Do, 15, true, end - k), 15, true, Ink, k, y); y += Tall(15); Put(Fit(Knows(guide.MarkOf(s)), 13, false, end - x), 13, false, Ink3, x, y); y = top + Tall(15) + Tall(13) + 15 * u;
+            }
+            return y;
+        }
+        /// <summary>After a late start: he ticks once what he has done already. A line that is ticked goes away, and when none is left the page does too.</summary>
+        float Bygone(float y)
+        {
+            float x = Pad * u, w = (Broad - 2 * Pad) * u; int act = -1; List<Step> l = guide.Bygone(); y = Words("Which of these have you done?", 21, true, Ink, x, y, w, 2); y = Words("They give a bonus for good. I can’t see them, so tick them once.", 14, false, Ink2, x, y + 1 * u, w, 2) + 8 * u;
+            if (set.Locked) y = Unlock(x, y, w) + 4 * u; else { float b = Button("all past", "I did all of them", x, y, delegate { guide.TickAll(l); slot = ""; Redraw(); }); Button("ready past", "The rest is still open", b, y, delegate { guide.StillOpen(); slot = ""; Redraw(); }); y += (ButtonTall + 4) * u; }
+            foreach (Step q in l)
+            {
+                Step s = q; if (s.Act != act) { act = s.Act; y = Head(act > 0 ? "Act " + act : "Later", x, y, w); } float end = set.Locked ? x + w : ButtonRight("done " + s.Id, "Done", x + w, y + 3 * u, delegate { guide.Tick(s, Sources.You); Redraw(); });
+                Put(Fit(s.Do, 15, true, end - x), 15, true, Ink, x, y); Put(Fit(Gives(s), 13.5f, false, end - x), 13.5f, false, Ink3, x, y + Tall(15)); y += Tall(15) + Tall(13.5f) + 9 * u;
             }
             return y;
         }
@@ -221,7 +233,7 @@ namespace BuildGuide
         float Late(LateStart l, float x, float y, float w)
         {
             y = Words("You are already level " + l.Level, 21, true, Ink, x, y, w, 2) + 2 * u; foreach (string s in l.Lines) y = Words(s, 14.5f, false, Ink2, x, y, w, 3) + 2 * u; y = Words("Is that right?", 14.5f, true, Ink, x, y + 4 * u, w, 1) + 7 * u; if (set.Locked) return Unlock(x, y - 3 * u, w);
-            float b = Button("right", "That’s right", x, y, delegate { guide.Agree(true); Redraw(); }); Button("wrong", "Not right", b, y, delegate { guide.Agree(false); Redraw(); }); return y + ButtonTall * u + 2 * u;
+            float b = Button("right", "That’s right", x, y, delegate { guide.Agree(true); Redraw(); }); Button("wrong", "Not right", b, y, delegate { guide.Agree(false); if (guide.Bygone().Count > 0) { Open("Now"); slot = "past"; } Redraw(); }); return y + ButtonTall * u + 2 * u;
         }
     }
 }

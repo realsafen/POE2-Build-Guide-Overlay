@@ -1,4 +1,4 @@
-# POE2 Build Guide Overlay
+﻿# POE2 Build Guide Overlay
 
 ## [⬇ Download the program](../../releases/latest/download/BuildGuide.zip)
 
@@ -21,7 +21,7 @@ All versions stand under [Releases](../../releases).
 
 - It says what is wrong or missing: an empty support socket, a support that belongs somewhere else, a gem that can go up a level, a slot you left empty.
 - For each skill it names the uncut gem that makes it (Skill Gem or Spirit Gem, and its level), and for each support the level of the uncut support gem.
-- It names points that aren’t in your build, marks them red and says in which order to swap them.
+- It reads your whole passive tree from the game: zoom out, press P or Ctrl. Points that aren’t in your build are red, and it says in which order to swap them, ascendancy points and attributes (+5) too.
 - It opens its Tree page together with the game's passive tree, as long as you have points to spend.
 - It tells you what to do with a quest item (right-click it, or who wants it) and what not to miss in the area you are in.
 - It names a loot filter that fits, with its link.
@@ -40,8 +40,9 @@ All versions stand under [Releases](../../releases).
 
 | What | From where | You do |
 |---|---|---|
-| level, area, points, most quests | the game's own log file | nothing |
-| everything at once: gear, runes, gems, points, quests, resistances | Path of Building, when you press Import there | one click, now and then |
+| level, area, new points, most quests | the game's own log file | nothing |
+| all points you already have, and which attribute you picked | one picture when you press P, Ctrl, Alt or Shift with the passive tree zoomed out | move the tree once or twice, it says which part is missing |
+| everything at once: gear, runes, gems, points, quests, resistances | Path of Building, only if you use it anyway | nothing. You don’t need it |
 | what you wear, take off or put on, quest items in the bag, skills with levels, supports and empty sockets, resistances, points to spend | one picture for each key you press: when you open or close your inventory, skills, character or passive tree | nothing extra |
 | one item | the game's copy text | Ctrl+C on it |
 

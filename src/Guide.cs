@@ -77,7 +77,7 @@ namespace BuildGuide
         // ---- how far everything is ------------------------------------------------------------------------------------
         void Work()
         {
-            long s = Me.Level * 31L + Me.Points.Count * 1009L + Me.Refunds.Count * 100003L + Me.Marks.Count * 10000019L + Me.QuestPoints * 7919L + Me.Shown.Count * 65537L + Me.PointsAt.Ticks + Me.LevelAt.Ticks * 3 + Me.AreaAt.Ticks * 5 + Me.TreeAt.Ticks * 7 + (Me.PointsWhole ? 1 : 0) + Me.Class.Length * 13L; if (!stale && s == stamp) return;      // another guide may have been in charge of the same character meanwhile
+            long s = Me.Level * 31L + Me.Points.Count * 1009L + Me.Refunds.Count * 100003L + Me.Marks.Count * 10000019L + Me.QuestPoints * 7919L + Me.Shown.Count * 65537L + Me.PointsAt.Ticks + Me.LevelAt.Ticks * 3 + Me.AreaAt.Ticks * 5 + Me.TreeAt.Ticks * 7 + Me.TreeFull.Ticks * 11 + Me.Picks.Count * 17L + (Me.PointsWhole ? 1 : 0) + Me.Class.Length * 13L; if (!stale && s == stamp) return;      // another guide may have been in charge of the same character meanwhile
             stale = false; stamp = s; swaps = null; later.Clear(); unseen.Clear(); otherwise.Clear(); done = 0; spend = -1; Places(); bool fits = Fits, again; int rounds = 0; State[] was = new State[bound.Count];
             do
             {
@@ -194,8 +194,8 @@ namespace BuildGuide
             // has he begun the big respec? A few points of the old tree given back, or a few that only the new one has. One or two can be a correction
             int gone = 0, fresh = 0; began = DateTime.MaxValue; foreach (Spot p in tree) { DateTime t; if (!p.Big) continue; bool has = Me.Points.ContainsKey(p.Key); if (p.S.Take.Out) { if (Marked(p.S, false)) gone++; else if (!has && Me.Level >= big - 5 && Me.Refunds.TryGetValue(p.Key, out t)) { gone++; if (t < began) began = t; } } else if (!p.Again && has) fresh++; }
             begun = gone > 4 && (Me.Level >= big || gone > 20) || fresh > 4 && Me.Level >= big - 5; Mark tick; if (change != null && Me.Marks.TryGetValue(change.Id, out tick) && !tick.Skipped) { begun = true; if (tick.At < began) began = tick.At; } if (began == DateTime.MaxValue) began = DateTime.MinValue;
-            HashSet<int> have = new HashSet<int>(); have.Add(start); way.Clear(); int by = 0, one = 0, two = 0, ticked = 0, strange = 0, before = 0; blind.Clear(); if (!Me.PointsWhole) { before = Me.Level + 2; foreach (KeyValuePair<int, double> l in ups) if (l.Value >= 0) before = l.Key == 1 ? 0 : Math.Min(before, l.Key + 1); }      // before: up to this level of the build his points can be from a time the log doesn’t show. He may have been a little ahead
-            foreach (string id in Me.Points.Keys) { if (!Normal(id)) continue; have.Add(Game.NodeOf(id).Num); Spot p; int set = 0; if (spots.TryGetValue(id, out p)) set = SetOf(p); else strange++; if (set == 1) one++; else if (set == 2) two++; else by++; }
+            HashSet<int> have = new HashSet<int>(); have.Add(start); way.Clear(); int by = 0, one = 0, two = 0, ticked = 0, strange = 0, before = 0; bool known2 = TreeCheck.SetsSure(Me); blind.Clear(); if (!Me.PointsWhole) { before = Me.Level + 2; foreach (KeyValuePair<int, double> l in ups) if (l.Value >= 0) before = l.Key == 1 ? 0 : Math.Min(before, l.Key + 1); }      // before: up to this level of the build his points can be from a time the log doesn’t show. He may have been a little ahead
+            foreach (string id in Me.Points.Keys) { if (!Normal(id)) continue; have.Add(Game.NodeOf(id).Num); Spot p; int set = 0; if (known2) Me.Sets.TryGetValue(id, out set); else if (spots.TryGetValue(id, out p)) set = SetOf(p); else strange++; if (set == 1) one++; else if (set == 2) two++; else by++; }
             foreach (Spot p in spots.Values)
             {
                 int n = Count(p), i = 0; bool has = Me.Points.ContainsKey(p.Key), said = !has && n % 2 == 1, known = has || said || Me.Refunds.ContainsKey(p.Key); Spot probably = null; int past = n;
@@ -804,7 +804,7 @@ namespace BuildGuide
             {
                 Step x; if (!ids.TryGetValue(s.Id, out x) || lvl > x.Level + 5 || x.Level >= big || likely.Contains(x.Id)) continue; int r = x.Wear != null && x.Must && !x.Wear.RuneOnly && x.Wear.Slot.StartsWith("Weapon") ? 3 : x.Kind == Kind.Quest && x.Spirit > 0 ? 2 : x.Gem != null && x.Must ? 1 : 0; if (r > rank) { rank = r; best = x; }
             }
-            if (rank == 3 && l.Exists(delegate(Warning w) { return w.Tab == "Gear" && (w.Slot == best.Wear.Slot || w.Slot.Length == 0); })) return; if (rank == 3) Add(l, 1, "unseen", "Do you wear " + Plan.Nice(best.Wear.Name) + "? I can’t see it", "Open your inventory once, or tick it", best, null); else if (rank == 2) Add(l, 1, "unseen", "Did you " + Small(best.Do) + "? I can’t see it", best.Spirit + " Spirit" + Where(best) + ". Tick it, or press Import in Path of Building", best, null); else if (rank == 1) Add(l, 1, "unseen", "Do you use " + Plan.Nice(best.Gem.Name) + "? I can’t see it", "Open your skills once, or tick it", best, null);
+            if (rank == 3 && l.Exists(delegate(Warning w) { return w.Tab == "Gear" && (w.Slot == best.Wear.Slot || w.Slot.Length == 0); })) return; if (rank == 3) Add(l, 1, "unseen", "Do you wear " + Plan.Nice(best.Wear.Name) + "? I can’t see it", "Open your inventory once, or tick it", best, null); else if (rank == 2) Add(l, 1, "unseen", "Did you " + Small(best.Do) + "? I can’t see it", best.Spirit + " Spirit" + Where(best) + ". Tick it if you did", best, null); else if (rank == 1) Add(l, 1, "unseen", "Do you use " + Plan.Nice(best.Gem.Name) + "? I can’t see it", "Open your skills once, or tick it", best, null);
         }
         static string Few(List<string> l) { return l[0] + ". " + l[1] + (l.Count > 2 ? ", and " + (l.Count - 2) + " more" : ""); }
         static void Add(List<Warning> l, int level, string id, string text, string why, Step s, Known k) { Warning w = new Warning(); w.Id = id; w.Level = level; w.Text = text; w.Why = why; w.Step = s; if (k != null) { w.At = k.At; w.From = k.From; } l.Add(w); }
@@ -823,7 +823,7 @@ namespace BuildGuide
                 Known v; bool known = Me.Stats.TryGetValue(p.Key, out v); if (Array.IndexOf(Attribute, p.Key) >= 0) continue; if (Array.IndexOf(Resist, p.Key) < 0) { if (known && !Old(v) && 1 - v.Value / p.Value > bad) { bad = 1 - v.Value / p.Value; other = p.Key; } continue; }
                 wanted |= p.Key != "chaos"; if (!known) continue; if (oldest == null || v.At < oldest.At) oldest = v; if (v.Value < p.Value) { low.Add(p.Key + " " + N(v.Value) + " of " + N(p.Value)); worst = Math.Max(worst, p.Value - v.Value); }
             }
-            if (oldest == null) { if (wanted) Add(l, 1, "unknown", "I don’t know your resistances", "Type them in, or import the character in Path of Building", null, null); } else if (Old(oldest)) Add(l, 1, "unknown", "Your resistances are from a while ago", "Type them in again, or import the character once more", null, oldest); else if (low.Count > 0) Add(l, worst >= 15 ? 2 : 1, "resist", "Low resistance: " + string.Join(", ", low.ToArray()), Plan.Nice(t.Why), null, oldest);
+            if (oldest == null) { if (wanted) Add(l, 1, "unknown", "I don’t know your resistances", "Open your character window in the game once, or type them in", null, null); } else if (Old(oldest)) Add(l, 1, "unknown", "Your resistances are from a while ago", "Open your character window in the game once more", null, oldest); else if (low.Count > 0) Add(l, worst >= 15 ? 2 : 1, "resist", "Low resistance: " + string.Join(", ", low.ToArray()), Plan.Nice(t.Why), null, oldest);
             if (bad > 0.05) Add(l, bad > 0.3 ? 2 : 1, "stat:" + other, "Low: " + Sheet.Name(other).ToLowerInvariant() + " " + N(Me.Stats[other].Value) + " of " + N(t.Min[other]), Plan.Nice(t.Why), null, Me.Stats[other]);
         }
         /// <summary>Strength, Dexterity, Intelligence for what comes within the next three levels: first the items, then what the build asks for (gems too).</summary>
@@ -858,6 +858,10 @@ namespace BuildGuide
                 s.Lines.Add(all == 0 ? "The log doesn’t show your points" : fit + " of " + all + (Me.PointsWhole ? "" : " known") + " points match the build" + (Swap.Wrong.Count == 0 ? "" : ". The Tree page shows the other " + (Swap.Wrong.Count == 1 ? "one" : Swap.Wrong.Count.ToString()) + " in red")); s.Lines.Add(proven == 0 ? "The log doesn’t show which quests you did" : proven == 1 ? "1 quest is proven by the log" : proven + " quests are proven by the log"); s.Lines.Add(from.Length > 0 ? "Gear and gems come from " + (from == Sources.Screen ? "pictures of the game" : from) + (off == 0 ? "" : off == 1 ? ". One thing isn’t right yet and stays on your list" : ". " + off + " things aren’t right yet and stay on your list") : "Gear and gems aren’t known"); lateAt = stamp; return late = s;
             }
         }
+        /// <summary>He starts late: bonuses for good up to his level that nothing has proved. Only he knows them.</summary>
+        public List<Step> Bygone() { Work(); return Steps.FindAll(delegate(Step s) { return (s.Kind == Kind.Quest || s.Kind == Kind.Trial) && s.Level <= Me.Level && state[s.Order] == State.Now && !Carried(s); }); }
+        /// <summary>He says that what is left in that list isn’t done. So it comes up again, and doesn’t step aside at once.</summary>
+        public void StillOpen() { foreach (Step s in Bygone()) { Me.Shown.Remove(Likely + s.Id); ComesUp(s.Id, Me.Level); } Diary("the other quests are still open", Sources.You); Changes(); }
         double asked = -1; int askedAt;
         /// <summary>He plays on without an answer: a level and some minutes later the question steps aside too. What nobody knows is in the list of unchecked things then.</summary>
         void Unanswered()
@@ -873,7 +877,7 @@ namespace BuildGuide
         /// <summary>What "that's right" ticks: everything up to here that isn't proven, but nothing the log speaks against, nothing that was seen to be otherwise (see SeenWrong), and nothing of what must be ready for the big change.</summary>
         List<Step> Sure()
         {
-            Work(); List<Step> l = new List<Step>(); bool whole = Me.PointsWhole, log = whole && Me.PointsFrom != Sources.Pob, old = false; foreach (Spot p in tree) old |= p.Big && p.S.Take.Out && Me.Points.ContainsKey(p.Key); bool past = begun || !whole && !old && Me.Level > big;      // old: he still has points that only the first tree has
+            Work(); List<Step> l = new List<Step>(); bool whole = Me.PointsWhole, log = whole && Me.PointsFrom != Sources.Pob && Me.PointsFrom != Sources.Screen, old = false; foreach (Spot p in tree) old |= p.Big && p.S.Take.Out && Me.Points.ContainsKey(p.Key); bool past = begun || !whole && !old && Me.Level > big;      // old: he still has points that only the first tree has
             foreach (Step s in Steps)
             {
                 if (Over(state[s.Order]) || s.Level > Me.Level || s.Level >= big && !past && s.Kind != Kind.Quest && s.Kind != Kind.Trial || !begun && (s.Kind == Kind.Buy || s.Level >= big) && (mates.ContainsKey(s) || wants.Exists(delegate(KeyValuePair<Need, Step> p) { return p.Value == s; }))) continue;

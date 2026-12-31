@@ -92,7 +92,7 @@ namespace BuildGuide
         // ---- he opens or closes a window of the game ---------------------------------------------------------------
         // GGG allows one picture of the screen for each key he presses. These are the only presses that get one:
         // - the game's key for the inventory, the skills, the character or the passive tree, when that window isn't open: a moment later, when it is drawn;
-        // - the same key or Esc while it is open: at once, as long as the window is still there. That is how changes he has made in between are seen. The tree is different: its points stand in the log, and P may also be a letter in its search field. So there the picture comes a moment later and shows whether it is still open;
+        // - the same key or Esc while it is open: at once, as long as the window is still there. That is how changes he has made in between are seen. The tree is different: its points stand in the log, and P may also be a letter in its search field. So there the picture comes a moment later and shows whether it is still open. Only as long as not all of his points are known it is taken at once;
         // - Ctrl, Alt or Shift while one of them is open: at once, and not within a second after another picture.
         // Whether a window is open is only known from the last picture. A click on its X closes it too, that is noted without a picture.
         public static readonly string[] Windows = { "bag", "skills", "sheet", "tree" }; public const int Bag = 1, Skills = 2, Sheet = 4, Tree = 8, Every = 15;
@@ -100,6 +100,8 @@ namespace BuildGuide
         public event Action<Tap> Due;
         /// <summary>He clicked on the X of the passive tree.</summary>
         public event Action TreeShut;
+        /// <summary>His tree isn't known yet: then the closing press gets its picture at once too, because he has moved the tree since it opened.</summary>
+        public volatile bool TreeAtOnce;
         readonly object gate = new object(); int up, asked; readonly long[] last = new long[Windows.Length]; long askedAt, tapAt = -9999; Tap waits; bool watched;      // up: windows that the last picture showed. asked: he has just opened these, no picture yet. last: when he last pressed or clicked something about each window, so that a picture from before changes nothing. waits: its picture is still to come
         long chat;                                               // until then he is probably writing: Enter opens and sends, Esc closes. Those letters open nothing
         /// <summary>Those that are open, or were asked for so shortly ago that no picture could tell yet.</summary>
@@ -127,7 +129,7 @@ namespace BuildGuide
         void Modifier(int fresh) { int there; lock (gate) there = up; if (there == 0 || now < chat || now - tapAt < 1000) return; Give((fresh & Settings.Ctrl) != 0 ? "Ctrl" : (fresh & Settings.Shift) != 0 ? "Shift" : "Alt", "holds", there); }
         void Give(string key, string what, int windows)
         {
-            Tap t = new Tap(); t.Key = key; t.What = what; t.Gap = gap; t.Windows = windows; t.Game = front; t.Later = what == "opens" || what == "closes" && (windows & Tree) != 0; tapAt = now;
+            Tap t = new Tap(); t.Key = key; t.What = what; t.Gap = gap; t.Windows = windows; t.Game = front; t.Later = what == "opens" || what == "closes" && (windows & Tree) != 0 && !TreeAtOnce; tapAt = now;
             lock (gate) { t.Pressed = now; if (what != "holds") Touch(windows); if (what == "opens") { asked = now - askedAt < 1500 ? asked | windows : windows; askedAt = now; t.Windows = asked; } else if (what == "closes" && !t.Later) { up &= ~windows; asked &= ~windows; } }
             if (waits != null && what != "holds" && (t.Later || (waits.Windows & windows) != 0)) waits.Off = true; if (t.Later) waits = t; if (Due != null) Due(t);      // the later picture shows what the earlier one would have shown
         }

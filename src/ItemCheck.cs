@@ -317,7 +317,7 @@ namespace BuildGuide
         {
             v.Slot = s.Place; v.Unsure = Allowed && (s.Worn == null && !s.Empty && (s.Ticked == null || !Named(s.Ticked)) || Could(s, item)); Wear w = s.Want; string who = s.Ticked != null ? Against(s) : Unknown(s); if (w == null) return Set("Can’t compare yet", Tone.Info, "The build wants nothing special here yet", Best(), who); v.Level = w.Level;
             if (Named(w)) return Blocked(null) ? v : Fills(s) ? Set("Can’t compare yet", Tone.Info, Best(), "The build is fine with any good one here", who) : Set("Only for now", Tone.Info, "The build wants " + Nice(w) + " here", Lookout(w), who);
-            Rows(w, item); if (!Good(w, item)) return Set("Can’t compare yet", Tone.Info, Low(w, item), Best(), who); if (s.Ticked != null) return Set("Can’t compare yet", Tone.Info, "It has all the build asks for, like yours", "Import your character, then I see both", who); v.Step = StepOf(w); if (Blocked(w)) return v; v.WearIt = true; return Set("Wear it", Tone.Good, "It has all the build asks for here", RollLine(w, null), who);
+            Rows(w, item); if (!Good(w, item)) return Set("Can’t compare yet", Tone.Info, Low(w, item), Best(), who); if (s.Ticked != null) return Set("Can’t compare yet", Tone.Info, "It has all the build asks for, like yours", "Press Ctrl+C on yours too, then I see both", who); v.Step = StepOf(w); if (Blocked(w)) return v; v.WearIt = true; return Set("Wear it", Tone.Good, "It has all the build asks for here", RollLine(w, null), who);
         }
         Verdict Hidden()
         {

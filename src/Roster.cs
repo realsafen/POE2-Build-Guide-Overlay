@@ -181,7 +181,7 @@ namespace BuildGuide
         /// <summary>Undoes what the log did to him since the login: he wasn't played.</summary>
         void TakeBack(Character c)
         {
-            Character b = now.Before; Facts(b, c, c.PointsFrom == Sources.Pob && c.PointsAt >= now.Since); more[c] = now.BeforeMore; lines[c].RemoveRange(now.Lines, lines[c].Count - now.Lines); c.Shown = b.Shown; c.ToldLevel = b.ToldLevel;
+            Character b = now.Before; Facts(b, c, c.PointsFrom != Sources.Log && c.PointsAt >= now.Since); more[c] = now.BeforeMore; lines[c].RemoveRange(now.Lines, lines[c].Count - now.Lines); c.Shown = b.Shown; c.ToldLevel = b.ToldLevel;
             foreach (string id in new List<string>(c.Marks.Keys)) if (c.Marks[id].From == Sources.Log && c.Marks[id].At >= now.Since && !b.Marks.ContainsKey(id)) c.Marks.Remove(id); Unsee(b, c);
         }
         /// <summary>The log has said his name: the session is his.</summary>
@@ -281,7 +281,7 @@ namespace BuildGuide
             {
                 case What.Level: if (l.Level > Math.Max(c.Level, m.Level) + 1) m.Gap = m.Hole = true; if (l.Level != c.Level) c.LevelAt = l.At; c.Level = m.Level = l.Level; c.Class = m.Class = l.Class; if (Asc(l.Class).Length > 0) OnlyAscendancy(c, l.Class, l.At); Check(c, m); return;
                 case What.Area: c.Area = l.Id; c.AreaLevel = l.Level; c.Seed = l.Seed; c.AreaAt = l.At; long seed; if (sure || !m.Been.TryGetValue(l.Id, out seed)) m.Been[l.Id] = sure ? l.Seed : 0; if (Kind(l.Id) == "town") m.Town = l.Id; else if (Kind(l.Id) == "hideout") m.Home = l.Id; m.Air = Loose(c, m).Count > 0; Check(c, m); return;
-                case What.Take: Game.Node n = Game.NodeOf(l.Id); if (n.Asc.Length > 0) OnlyAscendancy(c, n.Asc, l.At); if (!c.Points.ContainsKey(l.Id)) c.Points[l.Id] = l.At; c.Refunds.Remove(l.Id); break;
+                case What.Take: Game.Node n = Game.NodeOf(l.Id); if (n.Asc.Length > 0) OnlyAscendancy(c, n.Asc, l.At); if (!c.Points.ContainsKey(l.Id)) { c.Points[l.Id] = l.At; TreeCheck.Forget(c, l.Id); } c.Refunds.Remove(l.Id); break;
                 case What.Refund: Refund(c, m, l); break;
                 case What.RefundAll: m.Many = new Dictionary<string, DateTime>(); m.ClickAt = l.At; foreach (string id in new List<string>(c.Points.Keys)) if (Normal(id)) { m.Many[id] = c.Points[id]; Back(c, id, l.At); } break;
                 case What.Points: if (l.WeaponSet) c.SetPoints += l.Count; else c.QuestPoints += l.Count; break;
@@ -289,7 +289,7 @@ namespace BuildGuide
             }
             c.PointsAt = l.At; c.PointsFrom = Sources.Log; Check(c, m);
         }
-        static void Back(Character c, string id, DateTime at) { c.Points.Remove(id); c.Refunds[id] = at; }
+        static void Back(Character c, string id, DateTime at) { c.Points.Remove(id); c.Refunds[id] = at; TreeCheck.Forget(c, id); }
         /// <summary>Giving back everything is one click, and it can be undone without a word in the log. When a point goes that was already gone with that click, the click was undone.</summary>
         static void Refund(Character c, More m, LogLine l)
         {
@@ -325,7 +325,7 @@ namespace BuildGuide
         static void Check(Character c, More m) { c.PointsWhole = !m.Hole && !m.Air && (m.Gap || Count(c) <= Most(c)); }
         void Check(Character c) { Check(c, more[c]); }
         /// <summary>One sentence for the overlay when his list of points can't be right, otherwise "".</summary>
-        public string Doubt { get { More m; if (Current == null || Current.PointsWhole || Current.Level < 2 || !more.TryGetValue(Current, out m)) return ""; return m.Hole ? "The log doesn’t show all your points. Import your character once." : "Your tree may differ. Import it once, or click the wrong point."; } }
+        public string Doubt { get { More m; if (Current == null || Current.PointsWhole || Current.Level < 2 || !more.TryGetValue(Current, out m)) return ""; return m.Hole ? "The log doesn’t show all your points. Open your passive tree in the game once, zoomed out." : "Your tree may differ. Open it in the game once, zoomed out."; } }
 
         // ---- what the player says -----------------------------------------------------------------------------------
 
@@ -387,7 +387,7 @@ namespace BuildGuide
         bool Known(LogLine l)
         {
             Character c = now.Who; DateTime t; if (l.What == What.Login || l.What == What.Area && l.At < c.AreaAt || l.What == What.Level && l.Name == c.Name && l.Level <= c.Level) return true;
-            return IsPoint(l) && l.What != What.Points && (c.PointsFrom == Sources.Pob && c.PointsAt > l.At || c.Points.TryGetValue(l.Id, out t) && t > l.At || c.Refunds.TryGetValue(l.Id, out t) && t > l.At);
+            return IsPoint(l) && l.What != What.Points && ((c.PointsFrom == Sources.Pob || c.PointsFrom == Sources.Screen) && c.PointsAt > l.At || c.Points.TryGetValue(l.Id, out t) && t > l.At || c.Refunds.TryGetValue(l.Id, out t) && t > l.At);
         }
         /// <summary>k.Then is what the log says. Only something newer than the log's word about a point may differ. A level never falls.</summary>
         void Fix(LookBack k, List<string> said)

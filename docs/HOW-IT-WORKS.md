@@ -1,4 +1,4 @@
-# Build Guide for PoE2: how it works
+﻿# Build Guide for PoE2: how it works
 
 One exe, C# 5, .NET Framework 4 (already in Windows). No other files. Your data: `%AppData%\PoE2BuildGuide`.
 Build it yourself: double-click `build.bat`. It uses the compiler Windows already has.
@@ -7,7 +7,7 @@ Build it yourself: double-click `build.bat`. It uses the compiler Windows alread
 | Source | When | What for |
 |---|---|---|
 | `Client.txt`, the game's log | all the time, new lines within 0.1 s | level, area, passive points, quest points. With the game's option "Output Dialogue To Chat" on (Options, tab UI, near the bottom), also what people say: many quests and trials end with a sentence |
-| One picture of the game for one key you press | the key that opens your inventory (I), skills (G), character (C) or passive tree (P); the key that closes it (the same one, or Esc); Ctrl, Alt or Shift while it is open, at most once a second | what you wear, put on and took off, quest items and uncut gems in the bag, gold; skills with level, weapon set, supports and empty sockets; resistances, attributes, life, mana, spirit; points to spend. It is read at once and thrown away, unless you switch on "Keep these pictures" |
+| One picture of the game for one key you press | the key that opens your inventory (I), skills (G), character (C) or passive tree (P); the key that closes it (the same one, or Esc); Ctrl, Alt or Shift while it is open, at most once a second | what you wear, put on and took off, quest items and uncut gems in the bag, gold; skills with level, weapon set, supports and empty sockets; resistances, attributes, life, mana, spirit; points to spend, the points taken on the passive tree and the attribute picked for each (tree zoomed out). It is read at once and thrown away, unless you switch on "Keep these pictures" |
 | Clipboard | once, right after you press Ctrl+C in the game | the item or gem under your mouse |
 | `poe_api_response.json` in Path of Building's program folder | when it changes: Path of Building writes the game's whole answer into it each time you press Import | everything at once: gear, runes, gems with supports, points, quest rewards. Resistances, attributes, life and spirit are added up from that. There is no login in this file |
 | `Path of Building (PoE2)\Builds\*.xml` | when a file is new or changed | the same for a saved import. A build you only planned is left alone |
@@ -16,6 +16,7 @@ Build it yourself: double-click `build.bat`. It uses the compiler Windows alread
 
 It writes its own folder, and one file for the game: `Documents\My Games\Path of Exile 2\BuildPlanner\Build Guide <character>.build`.
 A picture is never taken by a timer, because of a mouse click or because of a log line: GGG allows one for each key the player presses (https://www.pathofexile.com/developer/docs). So a change you make with the mouse is seen when you close the window.
+All points of the tree can't be on one picture. So they are collected: each picture adds what it shows for certain, and a point nobody has seen is never called missing. Only when every point next to a taken one was seen too is the tree known as a whole, and only then does the program say in which order to swap points. From then on the log is enough, until something doesn't fit.
 It never reads the game's memory, never presses a key, and never opens Path of Building's `Settings.xml` (that file holds a login). It goes online only to look for a new version of itself.
 
 ## The parts (folder `src`)
@@ -32,7 +33,8 @@ It never reads the game's memory, never presses a key, and never opens Path of B
 | Swap.cs | points that aren't in the build and a safe order to swap them, what waits for Spirit, and what "That's right" must not tick because it was seen to be otherwise |
 | ItemText.cs, ItemCheck.cs | reads an item text, compares it with the build |
 | Fists.cs | the Monk's gloves: which line they have while he wears them, and which one on the market |
-| Look.cs, LookBag.cs, LookSkills.cs, LookTree.cs | read the picture of the game: what is worn, the bag, the skills window, the passive tree. They compare it with the game's own pictures and letters, and only take what is certain |
+| Look.cs, LookBag.cs, LookSkills.cs, LookTree.cs, LookNodes.cs | read the picture of the game: what is worn, the bag, the skills window, the passive tree. They compare it with the game's own pictures and letters, and only take what is certain |
+| TreeCheck.cs, Swap.cs | collect the points seen on the tree; say which ones to give back and take, in an order that never cuts the tree in two |
 | GearCheck.cs, GemCheck.cs | compare what you wear and your skills with what the build wants now: right, wrong, empty, missing |
 | Quests.cs | what to do with a quest item, and what not to miss in an area (`data/quests.json`, sources in `docs/quests-sources.md`) |
 | Journal.cs | a readable journal for each character: what changed, when, and how the program knows it |
@@ -50,7 +52,7 @@ The way of one level up: line in the log, `GameLog`, `Roster` (new level), `Guid
 1. Every 5 minutes, and at each logout, the last part of the log is read a second time and compared with what is known about you. What is missing is put right and noted in the journal.
 2. When the game writes into another log file (second installation, reinstalled), the program changes over by itself.
 3. Of the 26 quests with a permanent reward, 12 show in the log at once by their points, 7 more by a sentence if the game writes speech into the chat, and one Import proves all 14 whose reward isn't points: the game sends each of those rewards as a hidden point of the tree.
-4. What nothing has proved yet steps aside by itself once you are clearly past it, and stays in the list as "not checked". The next Import settles it.
+4. What nothing has proved yet steps aside by itself once you are clearly past it, and stays in the list as "not checked". He can tick it himself: after a late start a list asks for all of them at once.
 5. Killing a boss isn't enough when its reward lies in the bag: a quest item seen there is named until it is gone, only then the step is done.
 6. Settings, "What I see" shows each source with its age, and what to do when one is silent. Files: `characters\<name>-journal.txt`, `log.txt` (diary of the program), `new-lines.txt` (kinds of log lines it doesn't know yet, without chat and names).
 

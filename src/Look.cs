@@ -19,6 +19,7 @@ namespace BuildGuide
         public List<string> Open = new List<string>();                              // all windows that are open. Window is only the last one of them
         public List<BagThing> Bag = new List<BagThing>(); public bool BagSeen;      // quest items and uncut gems in the bag. BagSeen: the whole bag was in sight, so what isn't in the list isn't there
         public int Points = -1, SetPoints = -1;                                     // window "tree": points to spend and weapon set points to spend, -1 when they couldn't be read
+        public Dictionary<int, bool> Nodes = new Dictionary<int, bool>(); public Dictionary<int, string> Picks = new Dictionary<int, string>(); public Dictionary<int, int> Sets = new Dictionary<int, int>(); public int[] SetUsed; public bool NodesSeen; public double Zoom;      // Nodes: points of the tree that were clearly in the picture, and whether they are taken. Picks: the attribute of taken attribute points. Sets: 1 or 2 when a point looks as if it counts for one weapon set only. SetUsed: how many of those points are spent in each set, null when it couldn't be read
     }
 
     /// <summary>
@@ -404,6 +405,13 @@ namespace BuildGuide
                 X0 = Math.Max(0, x0); Y0 = Math.Max(0, y0); X1 = Math.Min(b.Width, x1); Y1 = Math.Min(b.Height, y1); Right = b.Width; w = X1 - X0; h = Y1 - Y0;
                 stride = w * 3; d = Large.Take(stride * h); bool four = b.PixelFormat == PixelFormat.Format32bppRgb; BitmapData l = b.LockBits(four ? new Rectangle(0, 0, b.Width, b.Height) : new Rectangle(X0, Y0, w, h), ImageLockMode.ReadOnly, four ? b.PixelFormat : PixelFormat.Format24bppRgb);      // four: our own pictures. Read as they are, without another copy in between
                 try { fixed (byte* to = d) for (int y = 0; y < h; y++) { byte* p = (byte*)l.Scan0 + (four ? (long)(Y0 + y) * l.Stride + X0 * 4L : (long)y * l.Stride), q = to + y * stride; if (four) for (int x = 0; x < w; x++, p += 4, q += 3) { q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; } else Marshal.Copy(new IntPtr(p), d, y * stride, stride); } } finally { b.UnlockBits(l); }
+            }
+            /// <summary>One pixel as red, green, blue.</summary>
+            public int At(int x, int y) { int i = (y - Y0) * stride + (x - X0) * 3; return d[i + 2] << 16 | d[i + 1] << 8 | d[i]; }
+            /// <summary>The colour between four pixels. False outside, or where one of them wasn't seen.</summary>
+            public bool Soft(double x, double y, out double r, out double g, out double b)
+            {
+                r = g = b = 0; int xa = (int)Math.Floor(x), ya = (int)Math.Floor(y); if (xa < X0 || ya < Y0 || xa + 1 >= X1 || ya + 1 >= Y1) return false; double fx = x - xa, fy = y - ya; for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { int q = (ya + j - Y0) * stride + (xa + i - X0) * 3; if (d[q] == 255 && d[q + 1] == 0 && d[q + 2] == 255) return false; double f = (i == 0 ? 1 - fx : fx) * (j == 0 ? 1 - fy : fy); b += f * d[q]; g += f * d[q + 1]; r += f * d[q + 2]; } return true;
             }
             public byte Bright(int x, int y) { int i = (y - Y0) * stride + (x - X0) * 3; return Math.Max(d[i], Math.Max(d[i + 1], d[i + 2])); }
             public byte Pale(int x, int y) { int i = (y - Y0) * stride + (x - X0) * 3; return Math.Min(d[i], Math.Min(d[i + 1], d[i + 2])); }

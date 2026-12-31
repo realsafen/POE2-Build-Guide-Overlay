@@ -89,7 +89,7 @@ namespace BuildGuide
             foreach (Build b in builds)
             {
                 Console.WriteLine("== " + b.Id); if (steps) { foreach (Step s in Plan.Steps(b)) Console.WriteLine(s.Order + " | " + s.Level + " | " + s.Id + " | " + s.Do + " | " + s.Why + " | " + string.Join(" / ", s.How.ToArray())); continue; } if (book) { Book(b); continue; }
-                Whole(b); if (show) continue; Restarts(b); NeverTicks(b); Jumps(b); OtherOrder(b); Late(b); Skipped(b); Respec(b); if (b.Id == "monk") Monk(b); Hand(b); Undos(b); Wrong(b); Import(b); Numbers(b); Merges(b); Talks(b); Sees(b); Weak(b); Strange(b); Small(b); Missed(b); Islands(b); NoAnswer(b); Strangers(b); Spirit(b); ThatsRight(b); Bonuses(b); Bag(b); Cuts(b); Behind(b); Skills(b); Who(b); Places(b); Files(b); for (int i = 0; i < 12; i++) NoClicks(b, i); for (int i = 0; i < 25; i++) Random_(b, i);
+                Whole(b); if (show) continue; Restarts(b); NeverTicks(b); Jumps(b); OtherOrder(b); Late(b); Skipped(b); Respec(b); if (b.Id == "monk") Monk(b); Hand(b); Undos(b); Wrong(b); Import(b); Numbers(b); Merges(b); Talks(b); Sees(b); Weak(b); Strange(b); Small(b); Missed(b); Islands(b); NoAnswer(b); Strangers(b); Crowns(b); Bygones(b); Trees(b); Spirit(b); ThatsRight(b); Bonuses(b); Bag(b); Cuts(b); Behind(b); Skills(b); Who(b); Places(b); Files(b); for (int i = 0; i < 12; i++) NoClicks(b, i); for (int i = 0; i < 25; i++) Random_(b, i);
             }
             Console.WriteLine(good + " checks right, " + bad + " wrong, " + calls + " calls, slowest " + slowest.ToString("0.0") + " ms (" + slow + "), over 5 ms: " + over); return bad == 0 ? 0 : 1;
         }
@@ -350,6 +350,67 @@ namespace BuildGuide
             where = b.Id + ", wrong points close to the change"; g = Astray(b, big - 5, 35, 34, new Random(1)); Swaps near = g.G.Swap; Check(near.Wait && near.Back >= 34 && near.Moves.Count > 0, "better wait, but the order is there"); Warning y = g.G.Warnings().Find(delegate(Warning w) { return w.Id == "wrong points"; }); Check(y != null && y.Why.StartsWith("Better wait: at level " + big), "says so: " + (y == null ? "none" : y.Why)); if (b.Id == "gloomswarm" && y != null) Console.WriteLine("  " + y.Text + " (" + y.Why + ")");
             g = Astray(b, big - 6, 35, 34, new Random(1)); Check(!g.G.Swap.Wait, "six levels before: worth it"); g = Astray(b, big, 35, 34, new Random(1)); Check(g.G.Swap.Wait && g.G.Swap.Moves.Count == 0, "at the change itself: together with it"); g = Astray(b, 40, 20, 10, new Random(1), false); Check(!g.G.Swap.Known && g.G.Swap.Wrong.Count == 10 && g.G.Swap.Moves.Count == 0, "half of the tree known: names them, but no order");
         }
+        /// <summary>Ascendancy points the build doesn't have: an order in which they always hang on the start of the ascendancy.</summary>
+        static void Crowns(Build b)
+        {
+            string asc = Game.AscendancyName(b.Ascendancy); Game.Node root = null; foreach (Game.Node n in Game.Nodes) if (n.Type == 4 && n.Asc == asc) root = n; HashSet<string> plan = new HashSet<string>(); foreach (Take t in b.Points) if (t.Trial > 0) plan.Add(Game.NodeOf(t.Node).Id); int moved = 0;
+            for (int seed = 0; seed < 60; seed++)
+            {
+                Random r = new Random(seed); int tests = r.Next(1, 5), level = Math.Min(new int[] { 30, 45, 72, 80 }[tests - 1], 80); where = b.Id + ", ascendancy points " + seed; Sim g = new Sim(b, level, asc); g.Me.PointsWhole = true; g.Me.PointsAt = g.Clock; HashSet<int> have = new HashSet<int>(); have.Add(root.Num); int odd = 0;
+                for (int i = 0; i < 2 * tests; i++) { List<Game.Node> could = new List<Game.Node>(); foreach (Game.Node n in Game.Nodes) if (n.Asc == asc && n.Type != 4 && !n.Free && !have.Contains(n.Num) && n.Needs.Length == 0 && n.Links.Exists(delegate(Game.Node x) { return have.Contains(x.Num); })) could.Add(n); if (could.Count == 0) break; Game.Node y = could[r.Next(could.Count)]; have.Add(y.Num); g.Me.Points[y.Id] = g.Clock; if (!plan.Contains(y.Id)) odd++; }
+                g.Start(); g.G.Agree(false); Swaps s = g.G.Swap; Check(s.Crown.Count == odd && s.Wrong.Count == 0, "names them: " + s.Crown.Count + " of " + odd); if (odd == 0) { Check(s.CrownMoves.Count == 0, "nothing to do"); continue; } Check(s.CrownBack >= odd, "refunds " + s.CrownBack + " for " + odd); int most = g.Me.Points.Count;
+                for (int k = 0; ; k++) { if (k > 60) { Check(false, "it never ends"); break; } s = g.G.Swap; if (s.CrownMoves.Count == 0) break; Move m = s.CrownMoves[0]; g.Point(m.Node.Id, !m.Out); moved++; HashSet<int> on = new HashSet<int>(); List<Game.Node> q = new List<Game.Node>(); q.Add(root); for (int i = 0; i < q.Count; i++) foreach (Game.Node x in q[i].Links) if (g.Me.Points.ContainsKey(x.Id) && on.Add(x.Num)) q.Add(x); Check(on.Count == g.Me.Points.Count, "it never falls apart: " + m.Node.Id + " " + m.Out); Check(g.Me.Points.Count <= most, "never more than he has"); }
+                Check(g.G.Swap.Crown.Count == 0, "all put right"); for (int k = 0; k < 9; k++) { Step t = g.G.Steps.Find(delegate(Step x) { return x.Take != null && x.Take.Trial > 0 && g.G.StateOf(x) == State.Now; }); if (t == null || g.Me.Points.Count >= most) break; Game.Node a = Plan.NodeOf(t.Take); Check(a.Links.Exists(delegate(Game.Node x) { return x == root || g.Me.Points.ContainsKey(x.Id); }), "the last one hangs on something: " + a.Id); g.Point(a.Id, true); } Check(g.Me.Points.Count == most, "as many as before: " + g.Me.Points.Count + " of " + most); foreach (string id in g.Me.Points.Keys) Check(plan.Contains(id), "only points of the build: " + id);
+            }
+            if (b.Id == "gloomswarm") Console.WriteLine("  ascendancy points: put right with " + moved + " moves");
+        }
+        /// <summary>The list after a late start: what he may have done already. One click on all, one Undo.</summary>
+        static void Bygones(Build b)
+        {
+            where = b.Id + ", which have you done"; Sim g = new Sim(b, 45, Risen(b)); g.Me.Area = "G4_town"; g.Start(); g.G.Agree(false); List<Step> l = g.G.Bygone(); Check(l.Count > 5, "it asks for them: " + l.Count); foreach (Step s in l) Check((s.Kind == Kind.Quest || s.Kind == Kind.Trial) && s.Level <= 45 && g.G.StateOf(s) == State.Now, "only what he can have done: " + s.Id); g.Tick(l[0]); Check(g.G.Bygone().Count == l.Count - 1, "one less"); g.Wait(2); g.G.TickAll(g.G.Bygone()); Check(g.G.Bygone().Count == 0, "all of them with one click"); g.G.Undo(); Check(g.G.Bygone().Count == l.Count - 1, "and one Undo"); g.G.StillOpen(); foreach (Step s in g.G.Bygone()) Check(!g.G.Unchecked().Exists(delegate(Step x) { return x.Id == s.Id; }), "still open, so it stands on the list: " + s.Id); g.Restart(); Check(g.G.Bygone().Count == l.Count - 1, "after a restart too"); Twice(g);
+            g = new Sim(b, 1); g.Start(); Check(g.G.Bygone().TrueForAll(delegate(Step s) { return s.Level <= 1; }), "a new character has nothing behind him");
+        }
+        // ---- the tree as pictures show it ----
+        /// <summary>What a picture of this tree would show: a part of it, and some points covered by something.</summary>
+        static Seen Picture(Sim g, Dictionary<string, DateTime> truth, Dictionary<string, string> picks, Dictionary<string, int> sets, Random r, double cx, double cy, double wide, double high, int left)
+        {
+            Seen s = new Seen(); s.Window = "tree"; s.Open.Add("tree"); s.NodesSeen = true; s.Points = left; int one = 0, two = 0; foreach (int x in sets.Values) if (x == 1) one++; else two++; s.SetUsed = new int[] { one, two };
+            foreach (Game.Node n in Game.Nodes) { if (n.Asc.Length > 0 || n.Quest || n.Type == 5 || n.Id.StartsWith("oracle_") || n.Id.StartsWith("voices_") || Math.Abs(n.X - cx) > wide || Math.Abs(n.Y - cy) > high || r.Next(60) == 0) continue; bool on = truth.ContainsKey(n.Id); s.Nodes[n.Num] = on; string p; int k; if (on && picks.TryGetValue(n.Id, out p)) s.Picks[n.Num] = p; if (on && sets.TryGetValue(n.Id, out k)) s.Sets[n.Num] = k; } return s;
+        }
+        static void Trees(Build b)
+        {
+            int start = Game.ClassOf(b.Class).Start, looks = 0, done = 0; Game.Node from = Game.NodeOf(start); string[] attr = { "Strength", "Dexterity", "Intelligence" }; for (int seed = 0; seed < 40; seed++)
+            {
+                Random r = new Random(seed); int level = r.Next(12, 85); where = b.Id + ", tree from pictures " + seed; Sim g = Astray(b, level, r.Next(5, level), r.Next(0, 30), r); Dictionary<string, DateTime> truth = new Dictionary<string, DateTime>(); foreach (string id in g.Me.Points.Keys) if (Game.NodeOf(id).Asc.Length == 0) truth[id] = g.Clock; Dictionary<string, string> picks = new Dictionary<string, string>(); foreach (string id in truth.Keys) if (Game.NodeOf(id).Type == 6) picks[id] = attr[r.Next(3)]; Dictionary<string, int> none = new Dictionary<string, int>(); int left = Math.Max(0, level - 1 - truth.Count) + r.Next(3);
+                // he starts the program late: the log shows only a few of his points
+                List<string> all = new List<string>(truth.Keys); g.Me.Points.Clear(); foreach (string id in all) if (r.Next(6) == 0) g.Me.Points[id] = g.Clock.AddDays(-1); g.Me.PointsWhole = false; g.Me.QuestPoints = 0; g.Me.Stats["str"] = new Known(50, g.Clock.AddHours(-1), Sources.Screen); g.G.Refresh(); Check(TreeCheck.Needed(g.Me), "pictures are needed");
+                for (int i = 0; i < 60 && !g.Me.PointsWhole; i++)
+                {
+                    looks++; g.Wait(3); Game.Node at = i == 0 ? from : Game.NodeOf(all[r.Next(all.Count)]); TreeCheck.Merge(g.Me, Picture(g, truth, picks, none, r, at.X, at.Y, 5500, 3300, left), g.Clock); g.G.Refresh(); if (r.Next(4) == 0) g.Restart(); foreach (string id in g.Me.Points.Keys) if (!truth.ContainsKey(id)) { Check(false, "never a point he hasn't: " + id); break; }
+                    if (!g.Me.PointsWhole) { Check(!g.G.Swap.Known, "not known yet, so no order"); Check(TreeCheck.Hint(g.Me).Length > 20, "says where to look"); }
+                }
+                Check(g.Me.PointsWhole, "in the end the whole tree is known: " + TreeCheck.Hint(g.Me)); if (!g.Me.PointsWhole) continue; done++; Check(g.Me.Points.Count == truth.Count, "all of it: " + g.Me.Points.Count + " of " + truth.Count); Check(g.Me.QuestPoints == truth.Count + left - level + 1, "the points from quests follow from it"); if (level < Big(b) - 1) Check(g.G.PointsToSpend == left, "points to spend: " + g.G.PointsToSpend + ", really " + left); Known old; Check(g.Me.Stats.TryGetValue("str", out old) && !new List<DateTime>(g.Me.Points.Values).Exists(delegate(DateTime t) { return t > old.At && t < g.Clock.AddDays(-0.5); }), "nothing counts twice");
+                HashSet<string> build = new HashSet<string>(); foreach (Take t in b.Points) build.Add(Game.NodeOf(t.Node).Id); int odd = 0; foreach (string id in truth.Keys) if (!build.Contains(id)) odd++; Check(g.G.Swap.Wrong.Count == odd && g.G.Swap.Known, "wrong ones: " + g.G.Swap.Wrong.Count + " of " + odd);
+                // a line in the log: taken at once, and what the picture said about it is forgotten
+                string leaf = all.Find(delegate(string id) { Dictionary<string, DateTime> p = new Dictionary<string, DateTime>(truth); p.Remove(id); return p.Count > 0 && Hangs(g, p); }); if (leaf == null) continue;
+                // given back without a word: one picture isn't enough, two are
+                truth.Remove(leaf); Game.Node l = Game.NodeOf(leaf); g.Wait(5); Func<Seen> look = delegate { Seen s = Picture(g, truth, picks, none, new Random(1), l.X, l.Y, 900, 900, left + 1); s.Nodes[l.Num] = false; return s; }; TreeCheck.Merge(g.Me, look(), g.Clock); Check(g.Me.Points.ContainsKey(leaf), "one picture without it: perhaps something covered it"); g.Wait(3); TreeCheck.Merge(g.Me, look(), g.Clock); Check(!g.Me.Points.ContainsKey(leaf), "two pictures: it is gone"); g.G.Refresh();
+            }
+            Console.WriteLine("  trees from pictures: " + done + " of 40 known, " + looks + " pictures");
+
+            // attributes: only the numbers count
+            where = b.Id + ", attributes"; Sim a = Played(b, 50); a.Start(); a.G.Agree(false); Dictionary<string, string> right = new Dictionary<string, string>(); foreach (Take t in b.Points) if (!t.Out && t.Level <= 50 && t.Pick.Length > 0 && a.Me.Points.ContainsKey(Game.NodeOf(t.Node).Id)) right[Game.NodeOf(t.Node).Id] = t.Pick; List<string> ids = new List<string>(right.Keys); Check(ids.Count > 5, "attribute points: " + ids.Count); foreach (string id in ids) a.Me.Picks[id] = right[id]; a.G.Refresh(); Check(a.G.Swap.Turns.Count == 0, "all as the build wants them: " + a.G.Swap.Turns.Count);
+            string x1 = ids[0], x2 = ids.Find(delegate(string id) { return right[id] != right[x1]; }); if (x2 != null) { a.Me.Picks[x1] = right[x2]; a.Me.Picks[x2] = right[x1]; a.Wait(1); a.G.Refresh(); Check(a.G.Swap.Turns.Count == 0, "two the other way round: the numbers are right"); a.Me.Picks[x2] = right[x2]; a.Wait(1); a.G.Refresh(); Check(a.G.Swap.Turns.Count == 1 && a.G.Swap.Turns[0].Value == right[x1], "one wrong: " + a.G.Swap.Turns.Count); Warning w = a.G.Warnings().Find(delegate(Warning q) { return q.Id == "attributes"; }); Check(w != null && w.Why.Contains("5 " + right[x1]), "the first page says it: " + (w == null ? "none" : w.Text + " / " + w.Why)); if (w != null && b.Id == "gloomswarm") Console.WriteLine("  " + w.Text + " (" + w.Why + ")"); }
+            foreach (string id in ids) a.Me.Picks[id] = "Intelligence"; a.Wait(1); a.G.Refresh(); int lacks = 0; foreach (string id in ids) if (right[id] != "Intelligence") lacks++; Check(a.G.Swap.Turns.Count == lacks, "all wrong: " + a.G.Swap.Turns.Count + " of " + lacks);
+
+            // points for one weapon set only: two of them cost one refund
+            where = b.Id + ", weapon sets"; for (int seed = 0; seed < 12; seed++)
+            {
+                Sim g = Astray(b, 40, 20, 12, new Random(100 + seed)); List<string> odd = new List<string>(); foreach (Game.Node n in g.G.Swap.Wrong) odd.Add(n.Id); if (odd.Count < 4) continue; g.Me.SetUsed = "2/2"; g.G.Refresh(); g.Wait(1); g.Me.Sets.Clear(); g.Me.PointsAt = g.Clock; g.G.Refresh(); Check(g.G.Swap.About, "the game says two in each set, the picture doesn't show which: about"); g.Me.Sets[odd[0]] = 1; g.Me.Sets[odd[1]] = 1; g.Me.Sets[odd[2]] = 2; g.Me.Sets[odd[3]] = 2; g.Wait(1); g.Me.PointsAt = g.Clock; g.G.Refresh(); Check(!g.G.Swap.About && TreeCheck.SetsSure(g.Me), "the colours say the same as the counters: sure");
+                int free = Math.Max(0, g.G.PointsToSpend), one = 2, two = 2; Dictionary<string, int> sets = new Dictionary<string, int>(g.Me.Sets); foreach (Move m in g.G.Swap.Moves) { int k; int was = Math.Max(one, two); if (m.Out) { sets.TryGetValue(m.Node.Id, out k); if (k == 1) one--; else if (k == 2) two--; free += k == 0 ? 1 : was - Math.Max(one, two); } else { k = m.Entry.Set; if (k == 1) one++; else if (k == 2) two++; sets[m.Node.Id] = k; free -= k == 0 ? 1 : Math.Max(one, two) - was; } Check(free >= 0, "never more points than he gets back"); }
+                g.Restart(); Check(g.Me.Sets.Count == 4 && g.Me.SetUsed == "2/2", "kept over a restart");
+            }
+        }
         static bool Begun(Sim g) { return g.Me.Level < Big(g.B) && g.G.BuildLevel >= Big(g.B); }
         /// <summary>Herald of Ice needs 30 Spirit, and the first ones come from the King in the Mists.</summary>
         static void Spirit(Build b)
@@ -542,7 +603,7 @@ namespace BuildGuide
         {
             public Roster R; public Build B; public string Dir; public DateTime T = new DateTime(2026, 12, 29, 12, 0, 0); public int Named; public List<string> Got = new List<string>();
             public Two(Build b) { B = b; Dir = Path.Combine(Path.GetTempPath(), "who-" + Process.GetCurrentProcess().Id + "-" + Guid.NewGuid().ToString("N").Substring(0, 6)); Again(); }
-            public void Again() { if (R != null) { R.SaveAll(); R.Finish(); } R = new Roster(Dir); R.CurrentChanged += delegate { Named++; Release(); }; }
+            public void Again() { if (R != null) { R.SaveAll(); for (int i = 0; i < 20; i++) R.Finish(); } R = new Roster(Dir); R.CurrentChanged += delegate { Named++; Release(); }; }
             public LogLine Say(What w, string id, int level, long seed, string name) { T = T.AddSeconds(20); LogLine l = new LogLine(); l.What = w; l.At = T; l.Id = id; l.Level = level; l.Seed = seed; l.Name = name; l.Class = B.Class; R.Take(l, true); return l; }
             public void Login(string area, long seed) { Say(What.Login, "", 0, 0, ""); Say(What.Area, area, area == "G1_1" ? 1 : 15, seed, ""); }
             public void Up(string name, int level) { Say(What.Level, "", level, 0, name); }

@@ -228,7 +228,7 @@ namespace BuildGuide
         volatile bool ready; Film spare; IntPtr[] own; int taken; readonly Worker eye = new Worker("picture"), brain = new Worker("look");      // ready: it is known who plays, with which build. taken: pictures since the start
         /// <summary>So many milliseconds after the press the window is drawn, also at 30 frames a second. The tree is a whole new screen, so it gets twice the time.</summary>
         static int Drawn(Tap t) { return t.What == "opens" && (t.Windows & KeyWatch.Tree) != 0 ? 600 : 300; }
-        void Ready() { ready = set.Look && caught && guide != null && guide.Me != nobody && guide.Me.Mine && guide.Fits; }
+        void Ready() { wholeTree = guide == null || TreeCheck.Needed(guide.Me); keys.TreeAtOnce = wholeTree && guide != null; ready = set.Look && caught && guide != null && guide.Me != nobody && guide.Me.Mine && guide.Fits; }
         /// <summary>On the key thread.</summary>
         void Due(Tap t)
         {
@@ -248,14 +248,15 @@ namespace BuildGuide
             t.After = t.Age; bool ok = f.Take(a, t.Later ? new Rectangle(0, 0, a.Width, a.Height) : Part(t.Windows, a.Size), own); t.Took = t.Age - t.After; t.Taken = DateTime.Now; t.No = Interlocked.Increment(ref taken); Program.Say("picture " + t.No + " " + t.Key + " " + t.What); if (ok) t.Film = f; else { f.Dispose(); t.Lost = "Windows didn't give it"; }
         }
         /// <summary>Where these windows stand: the inventory on the right, skills and character on the left, and of the tree the strip at the top with its title and the points.</summary>
+        static volatile bool wholeTree = true;      // his points are to be read too. Not when all of them are known and nothing has changed since: then the strip with the points to spend is enough
         static Rectangle Part(int windows, Size s)
         {
-            if ((windows & KeyWatch.Tree) != 0) return new Rectangle(0, 0, s.Width, (int)(s.Height * 0.153)); int wide = Math.Min(s.Width / 2, (int)Math.Ceiling(s.Height * 0.62)); bool right = (windows & KeyWatch.Bag) != 0, left = (windows & ~KeyWatch.Bag) != 0; int x = left ? 0 : s.Width - wide; return new Rectangle(x, 0, (right ? s.Width : wide) - x, (int)(s.Height * 0.845));
+            if ((windows & KeyWatch.Tree) != 0) return new Rectangle(0, 0, s.Width, (int)(s.Height * (wholeTree ? 0.778 : 0.153))); int wide = Math.Min(s.Width / 2, (int)Math.Ceiling(s.Height * 0.62)); bool right = (windows & KeyWatch.Bag) != 0, left = (windows & ~KeyWatch.Bag) != 0; int x = left ? 0 : s.Width - wide; return new Rectangle(x, 0, (right ? s.Width : wide) - x, (int)(s.Height * 0.845));
         }
-        /// <summary>When one of our windows lies over what is to be read, it steps aside while the picture is taken: about a twentieth of a second. Of the tree that is only the title and the points.</summary>
+        /// <summary>When one of our windows lies over what is to be read, it steps aside while the picture is taken: about a twentieth of a second. Of the tree that is only the title and the points to spend, or the whole of it when it isn't known yet.</summary>
         bool Aside(Tap t)
         {
-            Rectangle a = Native.AreaOf(t.Game), p = Part(t.Windows, a.Size), q = Rectangle.Empty; if ((t.Windows & KeyWatch.Tree) != 0) { double u = a.Height / 1440.0; p = new Rectangle((int)(a.Width / 2 - 190 * u), 0, (int)(380 * u), (int)(70 * u)); q = new Rectangle((int)(a.Width - 290 * u), 0, (int)(290 * u), (int)(166 * u)); q.Offset(a.Location); } p.Offset(a.Location);
+            Rectangle a = Native.AreaOf(t.Game), p = Part(t.Windows, a.Size), q = Rectangle.Empty; if ((t.Windows & KeyWatch.Tree) != 0) { double u = a.Height / 1440.0; p = new Rectangle((int)(a.Width / 2 - 190 * u), 0, (int)(380 * u), (int)(70 * u)); q = new Rectangle((int)(a.Width - 290 * u), 0, (int)(290 * u), (int)(166 * u)); q.Offset(a.Location); if (wholeTree) p = Part(t.Windows, a.Size); } p.Offset(a.Location);
             bool any = false; foreach (Glass w in new Glass[] { overlay, pops }) if (w.Up && (w.Bounds.IntersectsWith(p) || w.Bounds.IntersectsWith(q))) { any = true; Native.ShowQuietly(w.Handle, false); } return any;
         }
         /// <summary>Reads the picture in the background, one after the other, and throws it away.</summary>
@@ -265,7 +266,7 @@ namespace BuildGuide
             brain.Do(delegate
             {
                 Seen s = null; double ms = 0; StringBuilder log = new StringBuilder(); Size z = new Size(t.Film.W, t.Film.H);
-                try { using (Bitmap b = t.Film.Ready(Part(KeyWatch.Bag, z), Part(KeyWatch.Skills, z), Part(KeyWatch.Tree, z))) { Stopwatch w = Stopwatch.StartNew(); s = Look.Read(b, wanted, log); ms = w.Elapsed.TotalMilliseconds; if (keep && (s.Window.Length > 0 || t.What == "opens")) Look.Study(b, Path.Combine(Program.Folder, "pictures")); } }
+                try { using (Bitmap b = t.Film.Ready(Part(KeyWatch.Bag, z), Part(KeyWatch.Skills, z), new Rectangle(0, 0, z.Width, (int)(z.Height * 0.778)))) { Stopwatch w = Stopwatch.StartNew(); s = Look.Read(b, wanted, log); ms = w.Elapsed.TotalMilliseconds; if (keep && (s.Window.Length > 0 || t.What == "opens")) Look.Study(b, Path.Combine(Program.Folder, "pictures")); } }
                 finally { Keep(t.Film); t.Film = null; string doubt = s == null ? "" : Doubt(t, s, log); OnWindow(delegate { if (s != null && guide != null && guide.Me == me) Saw(t, s, ms, doubt); }); }
             });
         }
@@ -297,7 +298,7 @@ namespace BuildGuide
             for (int i = 0; i < missed.Length; i++) if ((seen & 1 << i) != 0) missed[i] = 0; else if (t.What == "opens" && seen == 0 && (t.Windows & 1 << i) != 0) missed[i]++;
             bool his = seen == 0 || roster.Shown(s, at) && guide != null && guide.Me == roster.Current; if (his && seen != 0) news = Over(s, at, t.What == "holds");      // here it can turn out that he plays the other one
             string all = string.Join(", ", news.ToArray()); Program.Say("look " + (s.Window.Length > 0 ? s.Window : "-") + " " + ms.ToString("0") + " ms | " + KeyWatch.Called(t.Windows) + (t.What == "opens" ? " opening" : t.What == "closes" ? " closing" : " held") + " | " + Found(s) + " | " + (!his ? "kept: it doesn't fit, the log hasn't said yet who plays" : all.Length > 0 ? "new: " + all : "nothing new") + " | " + s.Why + " | picture " + t.No + ", " + (t.Later ? "" : "at most ") + (t.After + t.Gap).ToString("0") + " ms after the key, taken in " + t.Took.ToString("0") + " ms" + (doubt.Length > 0 ? " | " + doubt : ""));
-            if (his && seen != 0) Taken(all); if ((seen & KeyWatch.Tree) == 0) { if (seen != 0 || (covers & KeyWatch.Tree) != 0) TreeGone(); } else if (guide != null && set.TreeOpen && !invited && keys.Sure(KeyWatch.Tree) && ToSpend(s)) { overlay.Visit("Tree"); if (overlay.Visiting) { invited = true; Program.Say("tree page up by itself"); } }
+            if (his && seen != 0) Taken(all); if (t.What == "closes" && !t.Later && (t.Windows & KeyWatch.Tree) != 0) TreeGone(); else if ((seen & KeyWatch.Tree) == 0) { if (seen != 0 || (covers & KeyWatch.Tree) != 0) TreeGone(); } else if (guide != null && set.TreeOpen && !invited && keys.Sure(KeyWatch.Tree) && ToSpend(s)) { overlay.Visit("Tree"); if (overlay.Visiting) { invited = true; Program.Say("tree page up by itself"); } }
             overlay.Redraw();
         }
         /// <summary>Takes over what a picture has shown into the character who is played: GearCheck, GemCheck and Quests do that and say what is new. held: a picture for Ctrl, Alt or Shift, points it couldn't read don't take away those that are known.</summary>
@@ -305,6 +306,7 @@ namespace BuildGuide
         {
             Character me = guide.Me; int seen = Windows(s); List<string> news = new List<string>(); Action<Func<List<string>>> take = delegate(Func<List<string>> f) { Program.Try(delegate { news.AddRange(f()); }); };
             if ((seen & KeyWatch.Bag) != 0) { take(delegate { return GearCheck.Merge(me, s, guide.Build, at); }); take(delegate { return Quests.Merge(me, s, at); }); me.WornAt = at; if (s.BagSeen) me.BagAt = at; } if ((seen & KeyWatch.Skills) != 0) { take(delegate { return GemCheck.Merge(me, s, at); }); me.SkillsAt = at; } if ((seen & KeyWatch.Tree) != 0 && (s.Points >= 0 || !held)) { me.TreeAt = at; me.TreePoints = s.Points; }
+            if ((seen & KeyWatch.Tree) != 0 && s.NodesSeen) { bool knew = me.PointsWhole; take(delegate { return TreeCheck.Merge(me, s, at); }); me.TreeFull = at; string hint = TreeCheck.Hint(me); if (!me.PointsWhole && hint.Length > 0) overlay.Say(hint + "Then press Ctrl", Tone.Info, 9); else if (!knew && me.PointsWhole) overlay.Say("I know your whole tree now", Tone.Good, 5); }
             foreach (KeyValuePair<string, double> p in s.Stats) { Known old; if (!me.Stats.TryGetValue(p.Key, out old) || old.Value != p.Value) news.Add(Sheet.Name(p.Key) + " " + p.Value); me.Stats[p.Key] = new Known(p.Value, at, Sources.Screen); } return news;
         }
         /// <summary>After one or more pictures were taken over. Also without news: that something is still as it was says something too.</summary>
@@ -467,7 +469,7 @@ namespace BuildGuide
                 if (caught && log != null) add("check", "Double check", roster.CheckedAt != DateTime.MinValue && roster.Doubt.Length == 0, roster.CheckedAt == DateTime.MinValue ? "Not yet" : roster.CheckSaid + ", " + Ago(roster.CheckedAt), roster.Doubt);
                 const string Where = "“Output Dialogue To Chat” in the game: Options, UI, near the bottom."; if (log != null) add("talk", "What people say", log.TalkOn, log.TalkOn ? "On" : log.TalkOff ? "Off: nobody’s words reach the log" : set.TalkDone ? "You switched it on. Nobody has spoken yet" : "Nobody has spoken yet", log.TalkOff && set.TalkDone ? "Look again, was it saved? " + Where : log.TalkOff ? "Switch on " + Where + " Then most quests tick themselves." : set.TalkDone ? "" : "Is this on? " + Where + " Then most quests tick themselves.");
                 add("look", "Your game windows", set.Look && me != null && me.WornAt != DateTime.MinValue && me.SkillsAt != DateTime.MinValue, !set.Look ? "Off" : WhatSeen(me), !set.Look ? "Switch on “Look at my game windows”, then gear, gems and points tick themselves." : me == null || me.WornAt == DateTime.MinValue ? Once(0, "inventory", set.KeyBag, "gear ticks itself") : Once(1, "skills window", set.KeySkills, "gems tick themselves"));
-                add("pob", "Path of Building", me != null && me.PobFile.Length > 0, PobState, "Press Import in Path of Building once: gear, runes, gems, points, quests and resistances are right at once. Nothing to save.");
+                add("pob", "Path of Building", me != null && me.PobFile.Length > 0, PobState, "You don’t need it. If you have it anyway: its Import button brings everything at once.");
                 bool there = fileState.StartsWith("written", StringComparison.Ordinal), picked = there && string.Equals(written, set.Picked, StringComparison.OrdinalIgnoreCase); add("file", "Points on the game’s tree", set.GameFile && picked, GameFileState, !set.GameFile ? "" : there ? "Pick “" + Path.GetFileNameWithoutExtension(written) + "” once in the game’s passive tree, then it marks your next points." : "");
                 if (Disk.Failed) add("save", "Your progress", false, "Can't be saved", "Windows doesn't let the program write into its folder. Is the disk full?"); return l;
             }
