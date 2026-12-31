@@ -17,7 +17,7 @@ namespace BuildGuide
     {
         // ---- look -----------------------------------------------------------------------------------------------
         public static readonly Color Surface = Hex(0x15120F), Raised = Hex(0x2A241E), Bright = Hex(0x3F372E), Line = Hex(0x3D352C), Ink = Hex(0xF1EBE0), Ink2 = Hex(0xB9AE9D), Ink3 = Hex(0x93887A);
-        public static readonly Color Gold = Hex(0xF3BF57), Green = Hex(0x8FC47C), Orange = Hex(0xF58A3C);      // do now, done, careful. Always together with the word
+        public static readonly Color Gold = Hex(0xF3BF57), Green = Hex(0x8FC47C), Orange = Hex(0xF58A3C), Red = Hex(0xE5484D);      // do now, done, careful. Always together with the word
         public static Color Hex(int v) { return Color.FromArgb(255, v >> 16 & 255, v >> 8 & 255, v & 255); }
         public static Color ToneColor(Tone t) { return t == Tone.Step ? Gold : t == Tone.Warning ? Orange : t == Tone.Good ? Green : Ink; }
 

@@ -167,7 +167,7 @@ namespace BuildGuide
         /// <summary>One line of a list: when in grey, then what, and what has to be done before it.</summary>
         float Entry(string left, string what, float x, float y, float w, string first = "") { float k = Measure("After the trial", 14, false) + 12 * u; Put(left, 14, false, Ink3, x, y); y = Words(what, 14, true, Ink2, x + k, y, w - k, 2); return Words(first, 13, false, Ink3, x + k, y, w - k, 2) + 2 * u; }
         /// <summary>"First: wear a rare Ancestral Tiara", for a step that has its level but has to wait for another one. Otherwise empty.</summary>
-        string Before(Step s) { Step first = guide.WaitsFor(s); return first == null ? "" : "First: " + Lower(first.Do); }
+        string Before(Step s) { string spirit = guide.SpiritFor(s); if (spirit.Length > 0) return "First: " + spirit; Step first = guide.WaitsFor(s); return first == null ? "" : "First: " + Lower(first.Do); }
         /// <summary>His level, or the one of the big change when he has done that a little too early: up to here the build counts already.</summary>
         int Far { get { return Math.Max(me.Level, guide.BuildLevel); } }
 
