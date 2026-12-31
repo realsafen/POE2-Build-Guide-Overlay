@@ -156,7 +156,7 @@ namespace BuildGuide
         {
             const float Tall0 = 34; float b = Main("done " + s.Id, "Done", x, y, 150 * u, Tall0 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); y += (Tall0 - ButtonTall) / 2 * u; b = Button("skip " + s.Id, "Skip", b, y, delegate { guide.Skip(s); Redraw(); });
             if (s.Take != null) Button("see " + s.Id, "Show on the tree", b, y, delegate { Open("Tree"); }); else if (s.Gem != null) Button("see " + s.Id, "Show the gems", b, y, delegate { Open("Gems"); });
-            else if (s.Wear != null) { b = Button("see " + s.Id, "What to look for", b, y, delegate { Open("Gear"); slot = s.Wear.Slot; Redraw(); }); if (s.Wear.Search.Length > 0) Button("search " + s.Id, "Copy search", b, y, delegate { host.Copy(s.Wear.Search, "Copied. Paste it into your browser."); }); }
+            else if (s.Wear != null) { b = Button("see " + s.Id, "What to look for", b, y, delegate { Open("Gear"); slot = s.Wear.Slot; Redraw(); }); if (s.Wear.Search.Length > 0) Button("search " + s.Id, "Open trade site", b, y, delegate { host.Browse(s.Wear.Search); }); }
             return y + (Tall0 + ButtonTall) / 2 * u;
         }
         /// <summary>The second and third thing to do now: smaller, buttons at the right.</summary>

@@ -32,6 +32,7 @@ namespace BuildGuide
         string GameFileState { get; }                  // the game's own .build file: "written 14:05" or what is wrong
         string PobState { get; }                       // "imported 12 minutes ago", "Zara.xml, 2 days ago" or "nothing yet"
         void WriteGameFile();
+        void Browse(string link);                      // opens a page of pathofexile.com in the player's browser, after his click
         void Copy(string text, string said);           // puts it on the clipboard and says `said` in the overlay
         void SettingsChanged();                        // after any change in Set: saves, and applies lock, size and so on
         IList<Sight> Sights { get; }                   // what the program can see right now, in the order to be shown. Cheap enough for once a second
