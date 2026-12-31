@@ -17,6 +17,17 @@ A small overlay for Path of Exile 2 on Windows. It shows the next step of your b
 
 All versions stand under [Releases](../../releases).
 
+## Load any build
+
+| Where it is from | What you do |
+|---|---|
+| Maxroll | copy the link of the guide, click "Load copied link or code". The page opens in your browser: export the build planner files there, the overlay finds them in your Downloads folder and joins the stages |
+| any page with a `.build` file (Mobalytics and others) | "Load a file", you can pick all stages at once |
+| the text of a `.build` file | copy it and click the same button. Several stages: one after the other |
+| a Path of Building code | copy it and click the same button. You don’t need Path of Building for that |
+
+Maxroll doesn’t let programs read its pages. So this program never asks that site for anything, and the download is your own click.
+
 ## What it does by itself
 
 - It says what is wrong or missing: an empty support socket, a support that belongs somewhere else, a gem that can go up a level, a slot you left empty.

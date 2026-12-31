@@ -19,6 +19,10 @@ namespace BuildGuide
         void UseCharacter(string name);
         void ForgetCharacter(string name);
         void LoadFromClipboard();                      // a Path of Building code (or link text) that was copied before
+        Fetch Fetch { get; }                           // he has opened a build page in his browser and is to download the files there. Null: nothing of the kind
+        void LoadFetched();                            // loads the files that were found
+        void StopFetch();
+        void OpenPage();                               // the same page once more
         void LoadFromFile();                           // opens a normal Windows file window
         void TypeStats();                              // opens a small normal window to type resistances, attributes and gold
         void ChooseLog();
