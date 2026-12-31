@@ -10,7 +10,7 @@ on:
       part:
         description: 'Which part?'
         type: choice
-        options: [look, bag, skills, sheet, tree, items, file, fetch, options, art, builds]
+        options: [look, bag, skills, sheet, tree, items, file, fetch, options, art, prices, builds]
         required: true
       state:
         description: 'Switch it'

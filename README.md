@@ -69,8 +69,10 @@ Once a day the program looks on this page for a newer version and then shows the
 
 - It never reads the game's memory, never presses a key and never asks for a login.
 - It takes one picture of the game for one key you press, never by a timer or a mouse click, as [GGG's rules](https://www.pathofexile.com/developer/docs) ask for. The picture is read at once and thrown away.
-- It goes online only to look on this page for a new version, build fixes and parts to switch off, and sends nothing about you.
+- It goes online only to look on this page for a new version, build fixes, prices and parts to switch off, and sends nothing about you.
 - To build it yourself, double-click `build.bat`. It uses the compiler that is part of Windows. How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). How a new version is made: [HOW-TO-PUBLISH.md](HOW-TO-PUBLISH.md).
 - The passive tree and the game data come from free projects. Their licences: [docs/LICENCES.txt](docs/LICENCES.txt).
+
+- Live prices come from [poe.ninja](https://poe.ninja). One job on this page fetches them every two hours for everybody ([tools/prices.py](tools/prices.py)), the program itself never calls poe.ninja.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

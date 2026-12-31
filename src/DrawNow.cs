@@ -12,7 +12,7 @@ namespace BuildGuide
         string Reads()
         {
             string keys = "inventory, skills" + (set.KeySheet > 0 ? ", character" : "") + (set.KeyTree > 0 ? " or passive tree" : ""); if (keys.IndexOf(" or ", StringComparison.Ordinal) < 0) keys = keys.Substring(0, keys.LastIndexOf(", ", StringComparison.Ordinal)) + " or" + keys.Substring(keys.LastIndexOf(", ", StringComparison.Ordinal) + 1);
-            return "It reads the game’s log, your keys and the dialogue option in the game’s settings, an item when you press Ctrl+C, and your Path of Building files. " + (!set.Look ? "" : "It takes one picture of the game when you press the key of your " + keys + " window, or Ctrl, Alt, Shift or Esc while one is open. " + (set.LookKeep ? "The last 30 stay on your PC, as you chose. " : "No picture is saved. ")) + "After you load a Maxroll link it looks for new .build files in your Downloads folder, for " + Fetch.Minutes + " minutes at most. It goes online only to look for a new version, build fixes and parts to switch off, and sends nothing about you.";
+            return "It reads the game’s log, your keys and the dialogue option in the game’s settings, an item when you press Ctrl+C, and your Path of Building files. " + (!set.Look ? "" : "It takes one picture of the game when you press the key of your " + keys + " window, or Ctrl, Alt, Shift or Esc while one is open. " + (set.LookKeep ? "The last 30 stay on your PC, as you chose. " : "No picture is saved. ")) + "After you load a Maxroll link it looks for new .build files in your Downloads folder, for " + Fetch.Minutes + " minutes at most. It goes online only to its page on GitHub: for a new version, build fixes, prices and parts to switch off. It sends nothing about you.";
         }
         const float Most = 770;                     // the big view is never higher than this, longer lists scroll
         float scroll, scrollAt = -1; string scrollTab = "";
@@ -144,7 +144,7 @@ namespace BuildGuide
         float First(Step s, float x, float y, float w, bool can)
         {
             float size = 66 * u, k = x + size + 14 * u, top = y; Face(s, x, y + 3 * u, size); y = Label(s, true, k, y, x + w - k); y = Words(s.Do, 23, true, Ink, k, y, x + w - k, 3); y = Words(s.Why, 14.5f, false, Ink2, k, y + 1 * u, x + w - k, 3); y = Math.Max(y, top + size + 6 * u) + 4 * u; y = CanUse(guide.Can(s), x, y + 1 * u, w, false); if (s.Gem != null) y = Cutting(s, x, y, w); else foreach (string h in s.How) y = Words(h, 14, false, Ink2, x, y + 3 * u, w, s.Take != null ? 6 : 3);
-            if (s.Wear != null && s.Wear.Price.Length > 0) y = Words("Pay " + s.Wear.Price, 14, false, Ink2, x, y + 3 * u, w, 1); if (can) y = Buttons(s, x, y + 9 * u, w) + 4 * u; return y + (can ? 7 : 10) * u;
+            Price cost = s.Wear == null ? null : Live0(s.Wear); if (cost != null) y = Money(cost, s.Wear.Price, x, y + 4 * u, w); else if (s.Wear != null && s.Wear.Price.Length > 0) y = Words("Pay " + s.Wear.Price, 14, false, Ink2, x, y + 3 * u, w, 1); if (can) y = Buttons(s, x, y + 9 * u, w) + 4 * u; return y + (can ? 7 : 10) * u;
         }
         /// <summary>How he gets a skill and its supports: which uncut gem, and of which level.</summary>
         float Cutting(Step s, float x, float y, float w)
@@ -163,7 +163,7 @@ namespace BuildGuide
         float Second(Step s, float x, float y, float w, bool can)
         {
             Rule(x, y, w); y += 9 * u; float end = x + w, top = y, size = 46 * u, k = x + size + 12 * u; Face(s, x, y, size); if (can) { end = ButtonRight("skip " + s.Id, "Skip", end, y + 9 * u, delegate { guide.Skip(s); Redraw(); }); end = ButtonRight("done " + s.Id, "Done", end, y + 9 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); }
-            string at = At(s); y = Words(s.Do, 16, true, Ink, k, y, end - k, 2); y = Words(at.Length > 0 && s.Why.Length == 0 ? Big(at) : s.Why, 13.5f, false, Ink2, k, y, end - k, 2); if (s.Gem != null && !Plan.Before(s.Gem, guide.Build.Gems)) { Cut c = GemCheck.CutOf(s.Gem, guide); if (c.Level > 0) { Cutter("row " + s.Id, c, 13.5f, false, Ink2, k, y); y += Tall(13.5f); } } y = CanUse(guide.Can(s), k, y, end - k, true); return Math.Max(y, top + size) + 8 * u;
+            string at = At(s); y = Words(s.Do, 16, true, Ink, k, y, end - k, 2); y = Words(at.Length > 0 && s.Why.Length == 0 ? Big(at) : s.Why, 13.5f, false, Ink2, k, y, end - k, 2); if (s.Gem != null && !Plan.Before(s.Gem, guide.Build.Gems)) { Cut c = GemCheck.CutOf(s.Gem, guide); if (c.Level > 0) { Cutter("row " + s.Id, c, 13.5f, false, Ink2, k, y); y += Tall(13.5f); } } Price cost = s.Wear == null ? null : Live0(s.Wear); if (cost != null) { Coins(cost.Div, 13.5f, false, Ink, k, y); y += Tall(13.5f); } y = CanUse(guide.Can(s), k, y, end - k, true); return Math.Max(y, top + size) + 8 * u;
         }
         float Brief(Step s, float x, float y, float w, bool can)
         {

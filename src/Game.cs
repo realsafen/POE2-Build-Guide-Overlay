@@ -19,6 +19,8 @@ namespace BuildGuide
         /// <summary>A packed file inside the exe ("tree", "areas", "gems", "items", "gloves", "build-gloomswarm"), or null.</summary>
         public static string Text(string name) { using (Stream s = Packed(name)) return s == null ? null : Unpack(s); }
         /// <summary>The same for a picture: unpacked, but not read as text.</summary>
+        /// <summary>The packed file as it is, or null.</summary>
+        public static byte[] Packs(string name) { using (Stream s = Packed(name)) { if (s == null) return null; using (MemoryStream m = new MemoryStream()) { s.CopyTo(m); return m.ToArray(); } } }
         public static MemoryStream Raw(string name) { using (Stream s = Packed(name)) using (GZipStream g = new GZipStream(s, CompressionMode.Decompress)) { MemoryStream m = new MemoryStream(); g.CopyTo(m); m.Position = 0; return m; } }
         static Stream Packed(string name)
         {

@@ -25,7 +25,7 @@ namespace BuildGuide
         public string Talk = "";       // his answer on the first page, about the game's option "Output Dialogue To Chat": "" not asked yet, "later", or "done" and when
         public bool TalkDone { get { return Talk.StartsWith("done", StringComparison.Ordinal); } }
         public DateTime TalkAt { get { DateTime t; return TalkDone && Talk.Length > 5 && DateTime.TryParseExact(Talk.Substring(5), "yyyy-MM-dd HH:mm:ss", En, DateTimeStyles.None, out t) ? t : DateTime.MinValue; } }
-        public string Theme = "Midnight"; public bool Pictures = true;      // Theme: one of Theme.All. Pictures: the game's own pictures of skills and items, otherwise the program's signs
+        public string Theme = "Midnight"; public bool Pictures = true, LivePrices = true;      // Theme: one of Theme.All. Pictures: the game's own pictures of skills and items, otherwise the program's signs
         public bool UpdateCheck = true; public string UpdateFrom = "";      // look for a newer version once a day. UpdateFrom: his own address for it, "" = the one built into the exe
         public string Version = "", Picked = "";          // Version: of the program that used this file last, a newer one closes an older one that is still open. Picked: the .build file the game has loaded last
         readonly string file; public readonly string Folder; static readonly CultureInfo En = CultureInfo.InvariantCulture;

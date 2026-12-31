@@ -242,6 +242,25 @@ namespace BuildGuide
         }
         protected static float UncutWide(float size) { return size * 1.45f + 4; }
 
+        // ---- prices ---------------------------------------------------------------------------------------------
+        /// <summary>Live prices may be shown.</summary>
+        protected bool Priced { get { return set.LivePrices && Prices.Any && !Live.Off("prices"); } }
+        /// <summary>The live price of a thing of the build, or null: then our own limit is all there is.</summary>
+        protected Price Live0(Wear w) { return Priced ? Prices.Of(w) : null; }
+        /// <summary>"15.6 (picture) chaos". Returns the x right of it.</summary>
+        protected float Coins(double div, float size, bool strong, Color c, float x, float y)
+        {
+            string money, n = Prices.Show(div, out money); Put(n, size, strong, c, x, y); x += Measure(n, size, strong) + 4 * u; float s = size * 1.3f * u, at = y + Tall(size) / 2 - s / 2; if (!Pic("coin:" + money, x, at, s, s)) Sign("coin", Gold, x, at, s); x += s + 4 * u; Put(money, size, strong, c, x, y); return x + Measure(money, size, strong);
+        }
+        protected const float MoneyTall0 = 14.5f, MoneyTall1 = 13;
+        /// <summary>The live price with its age, and below it how that compares with what the build would pay.</summary>
+        protected float Money(Price p, string limit, float x, float y, float w)
+        {
+            float end = Coins(p.Div, MoneyTall0, true, Ink, x, y); string age = OldPrice() + (p.Few ? ", only " + p.Count + " for sale" : ""); Put(Fit(age, 13, false, x + w - end - 9 * u), 13, false, Ink3, end + 9 * u, y + 1 * u); y += Tall(MoneyTall0); Tone t; string v = Prices.Verdict(p, limit, host.Now, out t); return v.Length == 0 ? y : Words(v, MoneyTall1, false, t == Tone.Good ? Green : t == Tone.Warning ? Orange : Ink3, x, y, w, 1);
+        }
+        protected float MoneyTall(string limit) { return Tall(MoneyTall0) + (Prices.Pays(limit) > 0 ? Tall(MoneyTall1) : 0); }
+        string OldPrice() { TimeSpan t = host.Now - Prices.At; return t.TotalMinutes < 60 ? "less than 1 hour ago" : t.TotalHours < 48 ? (int)t.TotalHours + ((int)t.TotalHours == 1 ? " hour ago" : " hours ago") : (int)t.TotalDays + " days ago"; }
+
         // ---- buttons --------------------------------------------------------------------------------------------
         public const float ButtonTall = 28;
         /// <summary>A word on a raised plate. Returns the x right of it, with the usual gap.</summary>
@@ -257,7 +276,7 @@ namespace BuildGuide
     }
 
     /// <summary>What comes up beside the mouse when it stays on something for a moment.</summary>
-    sealed class Info { public RectangleF At; public string Title = "", Pic = "", Sign = "", Foot = ""; public Tone Tone = Tone.Info; public readonly List<string> Lines = new List<string>(); public Info(string title, params string[] lines) { Title = title; foreach (string l in lines) if (!string.IsNullOrEmpty(l)) Lines.Add(l); } }      // Foot: one line in the colour of Tone
+    sealed class Info { public RectangleF At; public Price Cost; public string Limit = "", Title = "", Pic = "", Sign = "", Foot = ""; public Tone Tone = Tone.Info; public readonly List<string> Lines = new List<string>(); public Info(string title, params string[] lines) { Title = title; foreach (string l in lines) if (!string.IsNullOrEmpty(l)) Lines.Add(l); } }      // Foot: one line in the colour of Tone
 
     /// <summary>The window for it. Clicks and the mouse go through, it can never be in the way of the game.</summary>
     sealed class TipWindow : Glass
@@ -275,7 +294,7 @@ namespace BuildGuide
         {
             float x = 14 * u, y = 11 * u, w = (Broad - 28) * u, k = x; if (now == null) return y; if (now.Pic.Length + now.Sign.Length > 0) { Tile(now.Pic, now.Sign, Ink2, Rim, x, y + 1 * u, 40 * u, 40 * u); k += 50 * u; } float top = y; y = Words(now.Title, 16, true, Ink, k, y, x + w - k, 2); int i = 0;
             if (k > x && now.Lines.Count > 0 && now.Lines[0].Length < 60) { y = Words(now.Lines[0], 13.5f, false, Ink2, k, y, x + w - k, 2); i = 1; } if (k > x) y = Math.Max(y, top + 43 * u); y += 3 * u; for (; i < now.Lines.Count; i++) y = Words(now.Lines[i], 13.5f, false, Ink2, x, y, w, 7) + 3 * u;
-            if (now.Foot.Length > 0) { if (now.Tone == Tone.Good) { Tick(Green, x, y + 4 * u, 12 * u); y = Words(now.Foot, 13.5f, true, Green, x + 17 * u, y, w - 17 * u, 3); } else y = Words(now.Foot, 13.5f, true, ToneColor(now.Tone), x, y, w, 3); } return y + 10 * u;
+            if (now.Cost != null) y = Money(now.Cost, now.Limit, x, y, w) + 3 * u; if (now.Foot.Length > 0) { if (now.Tone == Tone.Good) { Tick(Green, x, y + 4 * u, 12 * u); y = Words(now.Foot, 13.5f, true, Green, x + 17 * u, y, w - 17 * u, 3); } else y = Words(now.Foot, 13.5f, true, ToneColor(now.Tone), x, y, w, 3); } return y + 10 * u;
         }
     }
 

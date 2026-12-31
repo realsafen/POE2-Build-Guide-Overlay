@@ -39,7 +39,7 @@ namespace BuildGuide
         /// <summary>In the background: builds, characters and what the program knows about the game. The overlay is already on the screen.</summary>
         void Load()
         {
-            Pob.Documents = Program.Documents; Program.Try(delegate { Live.Open(Path.Combine(Program.Folder, "live")); }); Program.Try(Options); Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf(""); Program.Try(Pics.Load);
+            Pob.Documents = Program.Documents; Program.Try(delegate { Live.Open(Path.Combine(Program.Folder, "live")); }); Program.Try(delegate { Prices.Open(Path.Combine(Program.Folder, "prices")); }); Program.Try(Options); Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf(""); Program.Try(Pics.Load);
             OnWindow(delegate { shelf = s; roster = r; roster.CurrentChanged += delegate { if (looking) Nobody.Marks.Clear(); looking = false; Choose(true); }; Program.Say("loaded: " + s.All.Count + " builds, " + r.All.Count + " characters"); FindLog(); }); Game.Gem(""); Game.Base(""); if (set.Look) { Look.Load(); using (Bitmap b = new Bitmap(800, 600)) Look.Read(b, null); } Clean();      // so that the first real look is quick. What was only needed for unpacking goes at once
         }
 
@@ -487,8 +487,8 @@ namespace BuildGuide
         /// <summary>Some seconds after the start and every 15 minutes, in the background and under the same switch as the updates.</summary>
         void Online(double now)
         {
-            if (arrived.Count > 0) TakeOver(now); if (!updates.ByItself || !caught || online) return; if (liveAt < 0) liveAt = now + 5; if (now < liveAt) return; liveAt = now + 900; online = true; string from = updates.Source; List<Build> have = new List<Build>(shelf.All);
-            Behind("live", delegate { Live.News n = null; try { n = Live.Look(from, have); } finally { OnWindow(delegate { online = false; if (n != null) Heard(n); }); } });
+            if (arrived.Count > 0) TakeOver(now); if (!updates.ByItself || !caught || online) return; if (liveAt < 0) liveAt = now + 5; if (now < liveAt) return; liveAt = now + 900; online = true; bool cost = set.LivePrices && !Live.Off("prices"); string from = updates.Source; List<Build> have = new List<Build>(shelf.All);
+            Behind("live", delegate { Live.News n = null; bool dearer = false; try { n = Live.Look(from, have); if (cost) dearer = Prices.Look(from); } finally { OnWindow(delegate { online = false; if (n != null) Heard(n); if (dearer) overlay.Redraw(); }); } });
         }
         void Heard(Live.News n)
         {

@@ -43,6 +43,7 @@ for v in sorted(G.values(), key=lambda v: 'Unique' in v['base_item']['id']):
     if t: says[key(n)] = t if len(t) <= 260 else t[:t[:260].rfind('.') + 1] or t[:255].rsplit(' ', 1)[0] + '…'
 look = {b['name']: b['visual_identity']['dds_file'] for b in B.values() if b.get('visual_identity') and b.get('name')}
 for k, n in (('cut:skill', 'Uncut Skill Gem'), ('cut:support', 'Uncut Support Gem'), ('cut:spirit', 'Uncut Spirit Gem')): put(k, find(look[n]), 64, 64)
+for k, n in (('coin:divine', 'Divine Orb'), ('coin:chaos', 'Chaos Orb'), ('coin:exalted', 'Exalted Orb')): put(k, find(look[n]), 48, 48)
 NOT = re.compile('Currency|Gem|Fishing|Map|Quest|Relic|Tablet|Key|Omen|Incub|Rune|SoulCore|Logbook|Waystone|Fragment', re.I); size = lambda w, h: (96, 144) if (w, h) == (2, 3) else (72, 144) if h >= 4 or (w, h) == (1, 3) else (88, 88) if (w, h) == (2, 2) else (96, 48) if (w, h) == (2, 1) else (48, 96) if (w, h) == (1, 2) else (64, 64)
 dims = {b['name']: (b.get('inventory_width', 1), b.get('inventory_height', 1)) for b in B.values() if b.get('name')}
 for n, v in ours['bases'].items():

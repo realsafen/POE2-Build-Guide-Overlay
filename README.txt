@@ -83,8 +83,8 @@ GOOD TO KNOW
 * The gold arrows next to the clock: open, lock, quit. Your DPS meter keeps F6.
 * If PoE2 runs as administrator, Windows hides its keys: start PoE2 the normal way.
 * Progress, a journal for each character and a diary (log.txt): %AppData%\PoE2BuildGuide.
-* It goes online only to look on its GitHub page for a new version, build fixes and
-  parts to switch off. It sends nothing about you.
+* It goes online only to look on its GitHub page for a new version, build fixes,
+  prices and parts to switch off. It sends nothing about you.
   It never reads the game's memory and never presses a key.
 
 This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

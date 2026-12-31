@@ -57,6 +57,7 @@ namespace BuildGuide
             {
                 y = Head("Updates", x, y, w); y = Row("Version " + up.Current, up.State, x, y, up.Busy ? r : ButtonRight("check now", "Check now", r, y + 2 * u, delegate { up.Check(); Redraw(); })); if (up.JustUpdated && up.New.Length == 0) y = News(up, x, y, w) + 5 * u;
                 y = Row("Look for updates by itself", Live.LookedAt == DateTime.MinValue ? "New versions and build fixes, on GitHub" : "On GitHub, last look at " + Live.LookedAt.ToString("HH:mm"), x, y, Switch("look for updates", set.UpdateCheck, r, y, delegate { set.UpdateCheck = !set.UpdateCheck; }));
+                y = Row("Live prices", Prices.Any ? Prices.League + ", from poe.ninja, of " + Prices.At.ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture) : "From poe.ninja, every two hours", x, y, Switch("prices", set.LivePrices, r, y, delegate { set.LivePrices = !set.LivePrices; }));
                 y = Row("Where from", up.Source.Length > 0 ? "github.com/" + up.Source : "Copy the address of the project on GitHub first", x, y, ButtonRight("source", "Paste", r, y + 2 * u, delegate { host.PasteSource(); Redraw(); }));
             }
 

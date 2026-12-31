@@ -210,7 +210,7 @@ namespace BuildGuide
         }
         void Foot(Info i, Use c) { if (c == null) return; if (c.Yes) { i.Foot = "You can use it now"; i.Tone = Tone.Good; return; } List<string> l = new List<string>(); if (c.Level > 0) l.Add("level " + c.Level); l.AddRange(c.Lacks); if (l.Count > 0) { i.Foot = "Not yet: you need " + Plan.And(l); i.Tone = Tone.Warning; } else if (c.Unseen.Count > 0) i.Foot = "Asks for " + Plan.And(c.Unseen); }
         /// <summary>An uncut gem: what "Level 4 Support" means.</summary>
-        Info AboutCut(Cut c) { Info i = new Info("Level " + c.Level + " " + c.Kind.Replace("Uncut ", ""), c.Line + "."); string k = c.Kind.IndexOf("Support", StringComparison.Ordinal) >= 0 ? "support" : c.Kind.IndexOf("Spirit", StringComparison.Ordinal) >= 0 ? "spirit" : "skill"; i.Pic = "cut:" + k; i.Sign = k == "support" ? "sup" : k; return i; }
+        Info AboutCut(Cut c) { Info i = new Info("Level " + c.Level + " " + c.Kind.Replace("Uncut ", ""), c.Line + "."); string k = c.Kind.IndexOf("Support", StringComparison.Ordinal) >= 0 ? "support" : c.Kind.IndexOf("Spirit", StringComparison.Ordinal) >= 0 ? "spirit" : "skill"; i.Pic = "cut:" + k; i.Sign = k == "support" ? "sup" : k; i.Cost = Priced ? Prices.Thing(c.Kind + " (Level " + c.Level + ")") : null; return i; }
         /// <summary>"Level 12 Skill" with the picture of the uncut gem, and more about it with the mouse on it. Returns the x right of it.</summary>
         float Cutter(string id, Cut c, float size, bool strong, Color ink, float x, float y, bool brief = false) { float end = Uncut(c, size, strong, ink, x, y, brief); Tell("cut " + id, x, y, end - x, Tall(size), delegate { return AboutCut(c); }); return end; }
 

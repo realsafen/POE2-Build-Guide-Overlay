@@ -4,7 +4,7 @@ name: Build and publish
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', '.gitignore', 'builds/**', 'live/**', 'tools/live.py', '.github/workflows/live.yml']          # a change in builds or live goes out by live.yml, without a new version
+    paths-ignore: ['**.md', '.gitignore', 'builds/**', 'live/**', 'tools/live.py', '.github/workflows/live.yml', 'tools/prices.py', '.github/workflows/prices.yml']          # a change in builds or live goes out by live.yml, without a new version
   workflow_dispatch:
     inputs:
       back_to:
