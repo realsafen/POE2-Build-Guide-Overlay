@@ -557,6 +557,7 @@ namespace BuildGuide
         {
             Item i = h.Item; if (want.Unique && !h.Lines.Contains(name)) return false; if (i == null) return want.Unique && !want.RuneOnly;
             if (want.RuneOnly) { foreach (string r in want.Runes) if (i.Holds(r) < want.Runes.FindAll(delegate(string x) { return x == r; }).Count) return false; return want.Runes.Count > 0; } if (want.Unique) return (want.Base.Length == 0 || i.Base.Length == 0 || i.Now != null || Same(i.Base) == Same(want.Base)) && (i.NameOnly || !want.Stats.Exists(delegate(Stat x) { return x.Sure && x.Must && i.Value(x.Text) <= 0; }));
+            if (want.Loose) return want.Enough(i);
             bool any = false; foreach (Stat t in want.Stats) if (t.Must) { any = true; if (i.Value(t.Text) < t.Min) return false; } return any || want.Base.Length > 0 && Same(i.Base) == Same(want.Base);
         }
 
