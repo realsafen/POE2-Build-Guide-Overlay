@@ -1,0 +1,58 @@
+# Build fixes and the emergency switch: they reach the players without a new version. The work is done in tools/live.py.
+name: Build fixes and emergency switch
+
+on:
+  push:
+    branches: [main]
+    paths: ['builds/**', 'live/switch.json']
+  workflow_dispatch:
+    inputs:
+      part:
+        description: 'Which part?'
+        type: choice
+        options: [look, bag, skills, sheet, tree, items, file, fetch, options, builds]
+        required: true
+      state:
+        description: 'Switch it'
+        type: choice
+        options: ['off', 'on']
+        required: true
+      why:
+        description: 'Why? One short sentence, every player reads it. No full stop at the end.'
+        type: string
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: publish
+
+jobs:
+  live:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Try the builds in the program
+        if: github.event_name == 'push'
+        run: python tools/live.py test
+      - name: Turn the switch
+        if: github.event_name == 'workflow_dispatch'
+        run: python tools/live.py switch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PART: ${{ inputs.part }}
+          STATE: ${{ inputs.state }}
+          WHY: ${{ inputs.why }}
+      - name: Hand it out
+        run: python tools/live.py publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP_BUILDS: ${{ github.event_name == 'workflow_dispatch' && 'yes' || '' }}
+      - name: Can the program read it?
+        run: python tools/live.py check

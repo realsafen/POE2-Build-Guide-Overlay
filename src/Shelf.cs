@@ -12,12 +12,14 @@ namespace BuildGuide
         readonly string dir; public readonly List<Build> All = new List<Build>();
         public Shelf(string folder)
         {
-            dir = folder; Program.Try(delegate { All.AddRange(Game.Builds()); }); if (!Directory.Exists(dir)) return;
+            dir = folder; Program.Try(delegate { All.AddRange(Live.Over(Game.Builds())); }); if (!Directory.Exists(dir)) return;
             foreach (string f in Directory.GetFiles(dir, "*.json")) { string file = f; Program.Try(delegate { Build b = Build.Read(File.ReadAllText(file)); b.Id = Path.GetFileNameWithoutExtension(file); if (Find(b.Id) == null) All.Add(b); }); }
         }
         public Build Find(string id) { foreach (Build b in All) if (b.Id == id) return b; return null; }
         /// <summary>The same build loaded again takes the place of the old one, and the progress in it stays.</summary>
         public void Keep(Build b) { Build old = Find(b.Id); if (old != null) All[All.IndexOf(old)] = b; else All.Add(b); Settings.Write(Path.Combine(dir, b.Id + ".json"), b.Write()); }
+        /// <summary>A repaired one from the page takes the place of the one inside the program.</summary>
+        public void Swap(Build b) { Build old = Find(b.Id); if (old != null && old.BuiltIn) All[All.IndexOf(old)] = b; }
         public bool Remove(string id) { Build b = Find(id); if (b == null || b.BuiltIn) return false; All.Remove(b); try { File.Delete(Path.Combine(dir, id + ".json")); } catch (IOException) { } catch (UnauthorizedAccessException) { } return true; }
 
         /// <summary>A build from a Path of Building code or file, or from .build files of the game: several of those are the stages of one build. Throws FormatException with a sentence for the player.</summary>

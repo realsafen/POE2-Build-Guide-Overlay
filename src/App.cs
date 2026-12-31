@@ -39,7 +39,7 @@ namespace BuildGuide
         /// <summary>In the background: builds, characters and what the program knows about the game. The overlay is already on the screen.</summary>
         void Load()
         {
-            Pob.Documents = Program.Documents; Program.Try(Options); Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf("");
+            Pob.Documents = Program.Documents; Program.Try(delegate { Live.Open(Path.Combine(Program.Folder, "live")); }); Program.Try(Options); Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf("");
             OnWindow(delegate { shelf = s; roster = r; roster.CurrentChanged += delegate { if (looking) Nobody.Marks.Clear(); looking = false; Choose(true); }; Program.Say("loaded: " + s.All.Count + " builds, " + r.All.Count + " characters"); FindLog(); }); Game.Gem(""); Game.Base(""); if (set.Look) { Look.Load(); using (Bitmap b = new Bitmap(800, 600)) Look.Read(b, null); } Clean();      // so that the first real look is quick. What was only needed for unpacking goes at once
         }
 
@@ -48,7 +48,7 @@ namespace BuildGuide
         /// <summary>In the background. Reads the file when it is new or has changed: his keys for the four windows, and the dialogue option.</summary>
         void Options()
         {
-            string f = optionsFile ?? GameOptions.Find(); if (f == null || !File.Exists(f)) { optionsFile = null; return; } DateTime t = File.GetLastWriteTimeUtc(f); if (f == optionsFile && t == optionsAt) return; GameOptions o; try { o = GameOptions.Read(f); } catch (IOException) { return; }      // the game writes it right now: next time
+            if (Live.Off("options")) return; string f = optionsFile ?? GameOptions.Find(); if (f == null || !File.Exists(f)) { optionsFile = null; return; } DateTime t = File.GetLastWriteTimeUtc(f); if (f == optionsFile && t == optionsAt) return; GameOptions o; try { o = GameOptions.Read(f); } catch (IOException) { return; }      // the game writes it right now: next time
             optionsFile = f; optionsAt = t; OnWindow(delegate { GameOptions.Last = o; Program.Say("game settings | " + o); Adopt(); });
         }
         void Adopt() { GameOptions o = GameOptions.Last; string was = set.GameKeys; if (o == null) return; bool news = o.Into(set); if (was != set.GameKeys) set.Save(); if (news && was.Length > 0) overlay.Say("I took over your new keys from the game", Tone.Good, 5); overlay.Redraw(); }
@@ -161,7 +161,7 @@ namespace BuildGuide
             Program.Try(Compare); if (guide != null) Program.Try(guide.Beat); Ready(); Tidy(now); Visible(f, now); if (asking.Length > 0 && (now - askedAt > 12 || !overlay.Up)) AskKey("");      // he went on playing instead
             Release(); Shown(); if (now - topAt > 2) { topAt = now; if (overlay.Up && !Native.IsOurs(f)) overlay.KeepOnTop(); } if (now - drawnAt > 30) { drawnAt = now; overlay.Redraw(); }      // "3 minutes ago" gets older too
             if (caught && log == null && now - searchedAt > 3) FindLog(); if (log != null && (caught || log.State.Length > 0)) { SayLog(log.State); if (!caught && now - followedAt > 5) Caught(); } if (dirty && now - savedAt > 1) { dirty = false; savedAt = now; Save(); } if (fileDue && now - wroteAt > 3) WriteFile(false);
-            Fetched(now); overlay.Hold(keys.Holding); if (now - optionsLook > 20) { optionsLook = now; if (shelf != null) eye.Do(Options); } if (now > sampleAt) { sampleAt = now + 10; Speed.Sample(); } if (now > sayAt) { sayAt = now + 1800; Program.Say("speed | " + Speed.Text(" | ")); }
+            Fetched(now); Online(now); overlay.Hold(keys.Holding); if (now - optionsLook > 20) { optionsLook = now; if (shelf != null) eye.Do(Options); } if (now > sampleAt) { sampleAt = now + 10; Speed.Sample(); } if (now > sayAt) { sayAt = now + 1800; Program.Say("speed | " + Speed.Text(" | ")); }
             bool plays = f == game && game != IntPtr.Zero; if (log != null) log.Poll = plays || !caught ? 50 : game != IntPtr.Zero ? 200 : 500; int pause = now < hurry ? 40 : plays || overlay.Up || pops.Up ? 100 : 250; if (beat.Interval != pause) beat.Interval = pause;      // a window that comes to the front wakes it at once
         }
         void Save() { if (roster != null) roster.SaveAll(); if (nobody != null && !looking && nobody.Marks.Count > 0) Settings.Write(Path.Combine(Program.Folder, "by hand.json"), nobody.Write()); }
@@ -218,6 +218,7 @@ namespace BuildGuide
         /// <summary>In the background, after the game has put something on the clipboard. Chat text and the like is dropped here. mouse: where it was, bag: the inventory was open.</summary>
         void ReadItem(Point mouse, bool bag)
         {
+            if (Live.Off("items")) return;
             string t = TextCopied(); if (string.IsNullOrEmpty(t) || t.Length > 20000) return; Item item = ItemText.Parse(t); bool foreign = item == null && ItemText.Foreign(t); if (item != null || foreign) OnWindow(delegate { Judge(item, bag ? SlotAt(mouse) : null); });
         }
         /// <summary>The slot of the open inventory that lies there, or null. What he copies there he wears.</summary>
@@ -241,17 +242,20 @@ namespace BuildGuide
         volatile bool ready; Film spare; IntPtr[] own; int taken; readonly Worker eye = new Worker("picture"), brain = new Worker("look");      // ready: it is known who plays, with which build. taken: pictures since the start
         /// <summary>So many milliseconds after the press the window is drawn, also at 30 frames a second. The tree is a whole new screen, so it gets twice the time.</summary>
         static int Drawn(Tap t) { return t.What == "opens" && (t.Windows & KeyWatch.Tree) != 0 ? 600 : 300; }
-        void Ready() { wholeTree = guide == null || TreeCheck.Needed(guide.Me); keys.TreeAtOnce = wholeTree && guide != null; ready = set.Look && caught && guide != null && guide.Me != nobody && guide.Me.Mine && guide.Fits; }
-        double whyAt = -9999; string whyFor = "";
+        void Ready() { wholeTree = guide == null || TreeCheck.Needed(guide.Me); keys.TreeAtOnce = wholeTree && guide != null; ready = set.Look && !Live.Off("look") && caught && guide != null && guide.Me != nobody && guide.Me.Mine && guide.Fits; }
+        /// <summary>Every window of this press is switched off from the page.</summary>
+        static Live.Stop Off(Tap t) { Live.Stop s = Live.Find("look"); if (s != null) return s; for (int i = 0; i < KeyWatch.Windows.Length; i++) if ((t.Windows & 1 << i) != 0) { s = Live.Find(KeyWatch.Windows[i]); if (s == null) return null; } return s; }
+        double offAt = -9999, whyAt = -9999; string whyFor = "";
         /// <summary>He opened a window of the game and nothing is read, because the build is for another class. Without a word it looks as if the program were broken. Once in ten minutes for each character.</summary>
         void WhyNot()
         {
+            Live.Stop off = Live.Find("look", "bag", "skills", "sheet", "tree"); if (off != null) { if (set.Look && Clock - offAt > 600) { offAt = Clock; overlay.Say(Live.Said(off), Tone.Info, 9); } return; }
             Character c = roster == null || !caught ? null : roster.Current; if (!set.Look || guide == null || c == null || c == nobody || c.Class.Length == 0 || Game.BaseClass(c.Class) == guide.Build.Class) return; if (whyFor == c.Name && Clock - whyAt < 600) return; whyFor = c.Name; whyAt = Clock; overlay.Say("This build is for a " + guide.Build.Class + ", so I don’t read the windows of " + c.Name + ", your " + c.Class, Tone.Info, 9);
         }
         /// <summary>On the key thread.</summary>
         void Due(Tap t)
         {
-            if (!ready) { if (t.What == "opens") OnWindow(WhyNot); return; } if (!t.Later) { Shoot(t); OnWindow(delegate { Develop(t); }); return; }
+            if (Off(t) != null) { if (t.What == "opens") OnWindow(WhyNot); return; } if (!ready) { if (t.What == "opens") OnWindow(WhyNot); return; } if (!t.Later) { Shoot(t); OnWindow(delegate { Develop(t); }); return; }
             eye.Do(delegate
             {
                 for (int left; !t.Off && (left = Drawn(t) - (int)t.Age) > 0; ) Thread.Sleep(Math.Min(left, 25)); bool aside = false; if (!t.Off && Native.Front() == t.Game) ui.Send(delegate { aside = Aside(t); }, null);
@@ -387,7 +391,7 @@ namespace BuildGuide
             {
                 string t = TextCopied(), wrong = "", page = t == null ? "" : Fetch.Page(t, out wrong); OnWindow(delegate
                 {
-                    if (page.Length > 0) { fetch = new Fetch(page, DateTime.UtcNow, Fetch.Places()); Program.Say("build page opened"); OpenPage(); } else if (wrong.Length > 0) overlay.Say(wrong, Tone.Warning, 7); else Pasted(t);
+                    if (page.Length > 0 && Live.Off("fetch")) overlay.Say(Live.Said(Live.Find("fetch")), Tone.Warning, 9); else if (page.Length > 0) { fetch = new Fetch(page, DateTime.UtcNow, Fetch.Places()); Program.Say("build page opened"); OpenPage(); } else if (wrong.Length > 0) overlay.Say(wrong, Tone.Warning, 7); else Pasted(t);
                 });
             });
         }
@@ -436,7 +440,7 @@ namespace BuildGuide
         public void WriteGameFile() { WriteFile(true); overlay.Say(fileState.StartsWith("written", StringComparison.Ordinal) ? written + " is " + fileState : fileState, Tone.Info, 6); }
         void WriteFile(bool asked)
         {
-            fileDue = false; wroteAt = Clock; if (guide == null || !guide.Fits || !set.GameFile && !asked || !guide.Me.Mine || guide.Me.Name == Roster.NewName || guide.Me == nobody && (looking || log != null)) return; string dir = BuildFile.Folder(); if (dir == null) { fileState = "PoE2's folder for builds isn't there"; return; }
+            fileDue = false; wroteAt = Clock; if (Live.Off("file")) { fileState = "switched off for now"; return; } if (guide == null || !guide.Fits || !set.GameFile && !asked || !guide.Me.Mine || guide.Me.Name == Roster.NewName || guide.Me == nobody && (looking || log != null)) return; string dir = BuildFile.Folder(); if (dir == null) { fileState = "PoE2's folder for builds isn't there"; return; }
             Character me = new Character(); me.Name = guide.Me.Name; me.Class = guide.Me.Class; me.Level = fileLevel = guide.BuildLevel;      // 64 until he begins the big change: up to then the game's tree has to mark the old points
             try { written = Path.GetFileName(BuildFile.Write(guide.Build, me, dir)); fileState = "written " + DateTime.Now.ToString("H:mm"); } catch (IOException e) { fileState = e.Message; Program.Log(e); } catch (UnauthorizedAccessException e) { fileState = "Windows doesn't allow it"; Program.Log(e); }
         }
@@ -478,6 +482,26 @@ namespace BuildGuide
             Behind("clipboard", delegate { string t = TextCopied() ?? ""; OnWindow(delegate { string wrong = t.Trim().Length == 0 ? "Copy the address of the GitHub page first" : updates.SetSource(t); if (wrong.Length > 0) { overlay.Say(wrong, Tone.Warning, 7); return; } set.UpdateFrom = updates.Source; set.Save(); updates.Check(); overlay.Say("Updates come from github.com/" + updates.Source + ". Only use a page you trust", Tone.Info, 8); }); });      // the program from there runs on his PC
         }
 
+        // ---- build fixes and the emergency switch ----------------------------------------------------------------
+        double liveAt = -1; bool online; readonly List<KeyValuePair<Build, string>> arrived = new List<KeyValuePair<Build, string>>();
+        /// <summary>Some seconds after the start and every 15 minutes, in the background and under the same switch as the updates.</summary>
+        void Online(double now)
+        {
+            if (arrived.Count > 0) TakeOver(now); if (!updates.ByItself || !caught || online) return; if (liveAt < 0) liveAt = now + 5; if (now < liveAt) return; liveAt = now + 900; online = true; string from = updates.Source; List<Build> have = new List<Build>(shelf.All);
+            Behind("live", delegate { Live.News n = null; try { n = Live.Look(from, have); } finally { OnWindow(delegate { online = false; if (n != null) Heard(n); }); } });
+        }
+        void Heard(Live.News n)
+        {
+            for (int i = 0; i < n.Builds.Count; i++) { Build b = n.Builds[i]; arrived.RemoveAll(delegate(KeyValuePair<Build, string> x) { return x.Key.Id == b.Id; }); arrived.Add(new KeyValuePair<Build, string>(b, n.Notes[i])); }
+            if (n.On.Count > 0) { overlay.Say(n.On[0].Name + " works again", Tone.Good, 8); offAt = -9999; } if (n.Off.Count > 0) overlay.Say(Live.Said(n.Off[0]), Tone.Info, 12); fileDue = true; Ready(); overlay.Redraw();
+        }
+        /// <summary>His own build changes only while he is in a town or away from the game, never in a fight. His progress stays: it hangs on the steps, not on the file.</summary>
+        void TakeOver(double now)
+        {
+            bool his = guide != null && arrived.Exists(delegate(KeyValuePair<Build, string> x) { return x.Key.Id == guide.Build.Id; }); if (his && game != IntPtr.Zero && Native.Front() == game && !(guide.Me != nobody && Game.Safe(guide.Me.Area))) return;
+            string note = ""; foreach (KeyValuePair<Build, string> x in arrived) { shelf.Swap(x.Key); if (his && x.Key.Id == guide.Build.Id) note = x.Value; Program.Say("live | " + x.Key.Id + " in use"); } arrived.Clear(); if (his) { Choose(true); overlay.Say("Your build got a fix" + (note.Length > 0 ? ": " + note : ""), Tone.Good, 10); } overlay.Redraw();
+        }
+
         // ---- small orders ---------------------------------------------------------------------------------------
         public void Copy(string text, string said)
         {
@@ -517,7 +541,7 @@ namespace BuildGuide
                 add("log", "The game’s log", LogState.Length == 0 && plays, LogState == Reading ? Reading : plays ? last : "The game isn't open. " + last, LogState == Reading ? "" : LogState);
                 if (caught && log != null) add("check", "Double check", roster.CheckedAt != DateTime.MinValue && roster.Doubt.Length == 0, roster.CheckedAt == DateTime.MinValue ? "Not yet" : roster.CheckSaid + ", " + Ago(roster.CheckedAt), roster.Doubt);
                 const string Where = "“Output Dialogue To Chat” in the game: Options, UI, near the bottom."; bool said = GameOptions.Last != null && GameOptions.Last.Talk == 1, off = GameOptions.Last != null && GameOptions.Last.Talk == 0; if (log != null) add("talk", "What people say", log.TalkOn || said, log.TalkOn || said ? "On" : off ? "Off in the game’s settings" : log.TalkOff ? "Off: nobody’s words reach the log" : set.TalkDone ? "You switched it on. Nobody has spoken yet" : "Nobody has spoken yet", off && !set.TalkDone ? "Switch on " + Where + " Then most quests tick themselves." : set.TalkDone && (log.TalkOff || off && optionsAt.ToLocalTime() > set.TalkAt) ? "Look again, was it saved? " + Where : log.TalkOff ? "Switch on " + Where + " Then most quests tick themselves." : set.TalkDone ? "" : "Is this on? " + Where + " Then most quests tick themselves.");
-                add("look", "Your game windows", set.Look && me != null && me.WornAt != DateTime.MinValue && me.SkillsAt != DateTime.MinValue, !set.Look ? "Off" : WhatSeen(me), !set.Look ? "Switch on “Look at my game windows”, then gear, gems and points tick themselves." : me == null || me.WornAt == DateTime.MinValue ? Once(0, "inventory", set.KeyBag, "gear ticks itself") : Once(1, "skills window", set.KeySkills, "gems tick themselves"));
+                if (Live.Off("look") && set.Look) add("look", "Your game windows", false, "Switched off for now", ""); else add("look", "Your game windows", set.Look && me != null && me.WornAt != DateTime.MinValue && me.SkillsAt != DateTime.MinValue, !set.Look ? "Off" : WhatSeen(me), !set.Look ? "Switch on “Look at my game windows”, then gear, gems and points tick themselves." : me == null || me.WornAt == DateTime.MinValue ? Once(0, "inventory", set.KeyBag, "gear ticks itself") : Once(1, "skills window", set.KeySkills, "gems tick themselves"));
                 add("pob", "Path of Building", me != null && me.PobFile.Length > 0, PobState, "You don’t need it. If you have it anyway: its Import button brings everything at once.");
                 bool there = fileState.StartsWith("written", StringComparison.Ordinal), picked = there && string.Equals(written, set.Picked, StringComparison.OrdinalIgnoreCase); add("file", "Points on the game’s tree", set.GameFile && picked, GameFileState, !set.GameFile ? "" : there ? "Pick “" + Path.GetFileNameWithoutExtension(written) + "” once in the game’s passive tree, then it marks your next points." : "");
                 if (Disk.Failed) add("save", "Your progress", false, "Can't be saved", "Windows doesn't let the program write into its folder. Is the disk full?"); return l;

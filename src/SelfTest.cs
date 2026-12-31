@@ -27,9 +27,11 @@ namespace BuildGuide
             if (builds == 0) { bad++; l.Add("WRONG no build inside"); } foreach (string n in names) if (n.EndsWith(".gz", StringComparison.Ordinal)) { string name = n; part(name, delegate { using (MemoryStream m = Game.Raw(name.Substring(0, name.Length - 3))) if (m.Length < 100) throw new FormatException("nearly empty"); }); }      // all that is packed can be unpacked to its end
             l.Add(bad == 0 ? Fine + Made.Version : bad + " wrong in " + Made.Version); try { if (file.Length > 0) File.WriteAllLines(file, l.ToArray()); } catch (IOException) { return 2; } catch (UnauthorizedAccessException) { return 2; } return bad == 0 ? 0 : 1;
         }
-        static void OneBuild(string name, List<string> l)
+        static void OneBuild(string name, List<string> l) { OneBuild(Build.Read(Game.Text(name)), name.Substring(6), l); }
+        /// <summary>Also for builds from the page, before they are taken.</summary>
+        public static void OneBuild(Build b, string id, List<string> l)
         {
-            Build b = Build.Read(Game.Text(name)); string file = name.Substring(6) + ".json"; if (b.Points.Count == 0 || b.Name.Length == 0) throw new FormatException("no points or no name"); if (Game.ClassOf(b.Class) == null) throw new FormatException("no such class: " + b.Class);
+            string file = id + ".json"; if (b.Points.Count == 0 || b.Name.Length == 0) throw new FormatException("no points or no name"); if (Game.ClassOf(b.Class) == null) throw new FormatException("no such class: " + b.Class);
             Action<string> hint = delegate(string s) { l.Add("HINT " + file + ": " + s); };
             foreach (Take t in b.Points) if (Game.NodeOf(t.Node) == null) hint("no such point " + t.Node + " " + t.Id); foreach (Wear w in b.Gear) { if (Array.IndexOf(Slots.All, w.Slot) < 0) throw new FormatException(w.Id + " has no such slot: " + w.Slot); if (w.Base.Length > 0 && Game.Base(w.Base) == null) hint(w.Id + ": no such base " + w.Base); if (w.Unique && !Game.IsUnique(w.Name)) hint(w.Id + ": no such unique " + w.Name); foreach (string r in w.Runes) if (Game.Rune(r) == null) hint(w.Id + ": no such rune " + r); }
             foreach (GemPlan g in b.Gems) { if (Game.Gem(g.Name) == null) hint("no such gem " + g.Name); foreach (string s in g.Supports) if (Game.Gem(s) == null) hint(g.Name + ": no such support " + s); }
