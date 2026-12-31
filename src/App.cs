@@ -503,6 +503,12 @@ namespace BuildGuide
         }
 
         // ---- small orders ---------------------------------------------------------------------------------------
+        /// <summary>Only pages of the game's own site: a link can come out of a build file somebody made. In the background, a browser can take a second to start. When it doesn't, the link is copied.</summary>
+        public void Browse(string link)
+        {
+            if (!link.StartsWith("https://www.pathofexile.com/", StringComparison.Ordinal)) { Copy(link, "Copied. Paste it into your browser."); return; }
+            Behind("browser", delegate { bool ok = true; try { using (Process.Start(link)) { } } catch (Exception e) { Program.Log(e); ok = false; } OnWindow(delegate { if (ok) overlay.Say("Opened in your browser", Tone.Good, 4); else Copy(link, "Your browser didn’t open. The link is copied, paste it there"); }); });
+        }
         public void Copy(string text, string said)
         {
             IntPtr h = overlay.Handle; Behind("copy", delegate { bool ok = false; for (int i = 0; i < 25 && !ok; i++) { ok = Native.WriteClipboard(h, text); if (!ok) Thread.Sleep(20); } OnWindow(delegate { overlay.Say(ok ? said : "Another program holds the clipboard. Try again", ok ? Tone.Good : Tone.Warning, 5); }); });
