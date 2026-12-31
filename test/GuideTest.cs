@@ -89,7 +89,7 @@ namespace BuildGuide
             foreach (Build b in builds)
             {
                 Console.WriteLine("== " + b.Id); if (steps) { foreach (Step s in Plan.Steps(b)) Console.WriteLine(s.Order + " | " + s.Level + " | " + s.Id + " | " + s.Do + " | " + s.Why + " | " + string.Join(" / ", s.How.ToArray())); continue; } if (book) { Book(b); continue; }
-                Whole(b); if (show) continue; Restarts(b); NeverTicks(b); Jumps(b); OtherOrder(b); Late(b); Skipped(b); Respec(b); if (b.Id == "monk") Monk(b); Hand(b); Undos(b); Wrong(b); Import(b); Numbers(b); Merges(b); Talks(b); Sees(b); Weak(b); Strange(b); Small(b); Missed(b); Islands(b); NoAnswer(b); Strangers(b); Crowns(b); Bygones(b); Trees(b); Spirit(b); ThatsRight(b); Bonuses(b); Bag(b); Cuts(b); Behind(b); Skills(b); Who(b); Places(b); Files(b); for (int i = 0; i < 12; i++) NoClicks(b, i); for (int i = 0; i < 25; i++) Random_(b, i);
+                Whole(b); if (show) continue; Restarts(b); NeverTicks(b); Jumps(b); OtherOrder(b); Late(b); Skipped(b); Respec(b); if (b.Id == "monk") Monk(b); Hand(b); Undos(b); Wrong(b); Import(b); Numbers(b); Merges(b); Talks(b); Sees(b); Weak(b); Usable(b); Strange(b); Small(b); Missed(b); Islands(b); NoAnswer(b); Strangers(b); Crowns(b); Bygones(b); Trees(b); Spirit(b); ThatsRight(b); Bonuses(b); Bag(b); Cuts(b); Behind(b); Skills(b); Who(b); Places(b); Files(b); for (int i = 0; i < 12; i++) NoClicks(b, i); for (int i = 0; i < 25; i++) Random_(b, i);
             }
             Console.WriteLine(good + " checks right, " + bad + " wrong, " + calls + " calls, slowest " + slowest.ToString("0.0") + " ms (" + slow + "), over 5 ms: " + over); return bad == 0 ? 0 : 1;
         }
@@ -244,6 +244,22 @@ namespace BuildGuide
             if (b.Id == "gloomswarm") { Sim q = AtChange(b, false); Check(q.G.StateOf(q.G.StepOf("queen")) != State.Done, "the queen isn't proven yet"); foreach (Step x in q.G.Steps) if (x.Take != null && x.Take.Trial == 3) q.Point(Sim.Key(x), true); q.G.Refresh(); Check(q.G.StateOf(q.G.StepOf("queen")) == State.Done, "Devotion to the King needs the queen, so she is done"); }
         }
         /// <summary>Too little Strength: he can't put it on, so it isn't what comes now.</summary>
+        /// <summary>"Can I use it yet?": every item and skill of the build, at every level, with numbers that are unknown, too low, just enough and old.</summary>
+        static void Usable(Build b)
+        {
+            where = b.Id + ", can use"; string[] key = { "str", "dex", "int" }, name = { "Strength", "Dexterity", "Intelligence" }; int asked = 0, held = 0; foreach (int level in new int[] { 1, 8, 20, 33, 46, 58, 64, 70, 80, 90 }) foreach (int have in new int[] { -1, 1, 400 })
+            {
+                Sim g = new Sim(b, level); g.Me.PointsWhole = true; if (have >= 0) { foreach (string k in key) g.Me.Stats[k] = new Known(have, g.Clock, Sources.Screen); g.Me.Stats["spirit"] = new Known(have, g.Clock, Sources.Screen); } g.Start(); foreach (Step s in g.G.Steps)
+                {
+                    Use u = g.G.Can(s); if (s.Take != null || s.Kind == Kind.Quest || s.Kind == Kind.Trial) { Check(u == null, "points and quests have no answer: " + s.Id); continue; } if (u == null) continue; asked++; int need = s.Wear != null ? s.Wear.NeedLevel : 0; int[] a = s.Wear != null ? new int[] { s.Wear.Str, s.Wear.Dex, s.Wear.Int } : null; Game.GemInfo i = s.Gem == null ? null : Game.Gem(s.Gem.Gem) ?? Game.Gem(s.Gem.Name); if (i != null && i.Own) { need = Game.GemLevels[i.Tier]; a = new int[] { Game.GemNeeds(i.Tier, i.Str), Game.GemNeeds(i.Tier, i.Dex), Game.GemNeeds(i.Tier, i.Int) }; } if (a == null) a = new int[3];
+                    Check(u.Level == (need > level ? need : 0), "level: " + s.Id + " at " + level + ": " + u.Level); if (have == 400) Check(u.Lacks.Count == 0 && u.Unseen.Count == 0, "enough of all: " + s.Id + ": " + string.Join(", ", u.Lacks.ToArray()) + string.Join(", ", u.Unseen.ToArray()));
+                    for (int c = 0; c < 3; c++) { if (have == 1) Check(u.Lacks.Contains((a[c] - 1) + " more " + name[c]) == a[c] > 1, "too low: " + s.Id + ", " + a[c] + " " + name[c] + ": " + string.Join(", ", u.Lacks.ToArray())); Game.Cls begin = Game.ClassOf(b.Class); if (have < 0) Check(u.Unseen.Contains(a[c] + " " + name[c]) == a[c] > (c == 0 ? begin.Str : c == 1 ? begin.Dex : begin.Int) && !u.Lacks.Exists(delegate(string x) { return x.EndsWith(name[c]); }), "unknown: " + s.Id); }
+                    if (have == 1 && s.Gem != null && a[0] + a[1] + a[2] > 3 && (a[0] > 1 || a[1] > 1 || a[2] > 1)) { held++; Check(g.G.StateOf(s) != State.Now, "a skill he can't use waits: " + s.Id + " at " + level); }
+                }
+                if (have == 1) { foreach (Step s in g.G.Now(9)) if (s.Gem != null) { Use u = g.G.Can(s); Check(u == null || !u.Lacks.Exists(delegate(string x) { return !x.EndsWith("Spirit"); }), "nothing to do now that he can't use: " + s.Id); } foreach (string k in key) g.Me.Stats[k] = new Known(400, g.Clock.AddSeconds(5), Sources.Screen); g.Me.Stats["spirit"] = new Known(400, g.Clock.AddSeconds(5), Sources.Screen); g.G.Refresh(); foreach (Step s in g.G.Steps) if (s.Gem != null) { Use u = g.G.Can(s); Check(u == null || u.Lacks.Count == 0, "comes up when he has enough: " + s.Id); } }
+            }
+            Check(asked > 100 && held > 5, "enough to look at: " + asked + ", " + held); Console.WriteLine("  can I use it: " + asked + " answers, " + held + " skills held back");
+        }
         static void Weak(Build b)
         {
             where = b.Id + ", too weak"; Sim g = new Sim(b, 1); g.Start(); g.Go("G1_1"); while (g.Me.Level < 6) { g.Up(); g.Points(); } g.Me.Stats["str"] = new Known(7, g.Clock, Sources.You); g.Me.Stats["dex"] = new Known(40, g.Clock, Sources.You); g.G.Refresh(); g.Up(); g.Up(); g.Up(); Step agnar = g.G.StepOf("gear:weapon-agnar"); Check(g.G.StateOf(agnar) == State.Later, "7 Strength: not yet, " + g.G.StateOf(agnar)); Popup p = g.Pops[g.Pops.Count - 1]; PopLine line = p.Lines.Find(delegate(PopLine x) { return x.Text == "Wear Agnar"; }); Check(line != null && line.Why == "First 7 Strength more", "the pop-up says why: " + Text(p)); Check(g.G.Warnings().Exists(delegate(Warning w) { return w.Id == "attr:gear:weapon-agnar"; }), "and there is a warning");

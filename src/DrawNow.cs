@@ -143,7 +143,7 @@ namespace BuildGuide
 
         float First(Step s, float x, float y, float w, bool can)
         {
-            y = Label(s, true, x, y, w); y = Words(s.Do, 24, true, Ink, x, y, w, 3); y = Words(s.Why, 15.5f, false, Ink2, x, y + 1 * u, w, 3); if (s.Gem != null) y = Cutting(s, x, y, w); else foreach (string h in s.How) y = Words(h, 14, false, Ink2, x, y + 3 * u, w, s.Take != null ? 6 : 3);
+            y = Label(s, true, x, y, w); y = Words(s.Do, 24, true, Ink, x, y, w, 3); y = Words(s.Why, 15.5f, false, Ink2, x, y + 1 * u, w, 3); y = CanUse(guide.Can(s), x, y + 1 * u, w, false); if (s.Gem != null) y = Cutting(s, x, y, w); else foreach (string h in s.How) y = Words(h, 14, false, Ink2, x, y + 3 * u, w, s.Take != null ? 6 : 3);
             if (s.Wear != null && s.Wear.Price.Length > 0) y = Words("Pay " + s.Wear.Price, 14, false, Ink2, x, y + 3 * u, w, 1); if (can) y = Buttons(s, x, y + 9 * u, true) + 4 * u; return y + (can ? 5 : 10) * u;
         }
         /// <summary>How he gets a skill and its supports: which uncut gem, and of which level.</summary>
@@ -164,12 +164,12 @@ namespace BuildGuide
         {
             Rule(x, y, w); y += 9 * u; float end = x + w, top = y; if (can) { end = ButtonRight("skip " + s.Id, "Skip", end, y + 2 * u, delegate { guide.Skip(s); Redraw(); }); end = ButtonRight("done " + s.Id, "Done", end, y + 2 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); }
             string at = At(s); Put("Do now", 13.5f, true, Gold, x, y); if (at.Length > 0) Put(Fit(at, 13.5f, false, end - x - Measure("Do now", 13.5f, true) - 7 * u), 13.5f, false, Ink2, x + Measure("Do now", 13.5f, true) + 7 * u, y); y += Tall(13.5f);
-            y = Words(s.Do, 16.5f, true, Ink, x, y, end - x, 2); y = Words(s.Why, 14, false, Ink2, x, y, end - x, 2); return Math.Max(y, top + (ButtonTall + 4) * u) + 8 * u;
+            y = Words(s.Do, 16.5f, true, Ink, x, y, end - x, 2); y = Words(s.Why, 14, false, Ink2, x, y, end - x, 2); y = CanUse(guide.Can(s), x, y, end - x, true); return Math.Max(y, top + (ButtonTall + 4) * u) + 8 * u;
         }
         float Brief(Step s, float x, float y, float w, bool can)
         {
             Rule(x, y, w); y += 6 * u; float end = x + w; if (can) { end = ButtonRight("skip " + s.Id, "Skip", end, y, delegate { guide.Skip(s); Redraw(); }); end = ButtonRight("done " + s.Id, "Done", end, y, delegate { guide.Tick(s, Sources.You); Redraw(); }); }
-            Put("Do now", 13.5f, true, Gold, x, y + 4.5f * u); float k = x + Measure("Do now", 13.5f, true) + 9 * u; Put(Fit(s.Do, 15.5f, true, end - k), 15.5f, true, Ink, k, y + 3 * u); return y + (ButtonTall + 6) * u;
+            Put("Do now", 13.5f, true, Gold, x, y + 4.5f * u); float k = x + Measure("Do now", 13.5f, true) + 9 * u; Put(Fit(s.Do, 15.5f, true, end - k), 15.5f, true, Ink, k, y + 3 * u); y += (ButtonTall + 6) * u; Use c = guide.Can(s); return c == null || c.Yes ? y : CanUse(c, k, y - 6 * u, x + w - k, true) + 6 * u;
         }
         float Idle(float x, float y, float w)
         {
@@ -179,7 +179,14 @@ namespace BuildGuide
         /// <summary>One line of a list: when in grey, then what, and what has to be done before it.</summary>
         float Entry(string left, string what, float x, float y, float w, string first = "") { float k = Measure("After the trial", 14, false) + 12 * u; Put(left, 14, false, Ink3, x, y); y = Words(what, 14, true, Ink2, x + k, y, w - k, 2); return Words(first, 13, false, Ink3, x + k, y, w - k, 2) + 2 * u; }
         /// <summary>"First: wear a rare Ancestral Tiara", for a step that has its level but has to wait for another one. Otherwise empty.</summary>
-        string Before(Step s) { string spirit = guide.SpiritFor(s); if (spirit.Length > 0) return "First: " + spirit; Step first = guide.WaitsFor(s); return first == null ? "" : "First: " + Lower(first.Do); }
+        string Before(Step s) { string spirit = guide.SpiritFor(s); if (spirit.Length > 0) return "First: " + spirit; Step first = guide.WaitsFor(s); if (first != null) return "First: " + Lower(first.Do); Use c = guide.Can(s); return c == null || c.Lacks.Count == 0 || s.Level > me.Level + 5 ? "" : (s.Level <= me.Level ? "First: " : "You still need ") + Plan.And(c.Lacks); }
+        /// <summary>"Can I use it yet?" in one line: yes, what is missing, or what it asks for when nobody knows his numbers. brief: a yes isn't worth a line there.</summary>
+        float CanUse(Use c, float x, float y, float w, bool brief)
+        {
+            if (c == null || brief && c.Yes) return y; if (c.Yes) { Tick(Green, x, y + 4 * u, 12 * u); return Words("You can use it now", 13.5f, false, Green, x + 17 * u, y, w - 17 * u, 1); }
+            List<string> l = new List<string>(); if (c.Level > 0) l.Add("level " + c.Level); l.AddRange(c.Lacks); if (l.Count > 0) { Dot(Orange, x, y + 5.5f * u, 8 * u); return Words("Not yet: you need " + Plan.And(l) + (c.Unseen.Count > 0 ? ". It also asks for " + Plan.And(c.Unseen) : ""), 13.5f, false, Orange, x + 13 * u, y, w - 13 * u, 2); }
+            return Words("Asks for " + Plan.And(c.Unseen) + (brief || !set.Look || set.KeySheet <= 0 ? "" : ". Press " + Settings.KeyName(set.KeySheet) + " in the game once, then I know if you have it"), 13.5f, false, Ink3, x, y, w, 2);
+        }
         /// <summary>His level, or the one of the big change when he has done that a little too early: up to here the build counts already.</summary>
         int Far { get { return Math.Max(me.Level, guide.BuildLevel); } }
 

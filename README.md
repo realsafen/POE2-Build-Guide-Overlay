@@ -35,6 +35,7 @@ Maxroll doesn’t let programs read its pages. So this program never asks that s
 - It reads your whole passive tree from the game: zoom out, press P or Ctrl. Points that aren’t in your build are red, and it says in which order to swap them, ascendancy points and attributes (+5) too.
 - It opens its Tree page together with the game's passive tree, as long as you have points to spend.
 - It tells you what to do with a quest item (right-click it, or who wants it) and what not to miss in the area you are in.
+- “Can I use it yet?”: before each item and skill it says yes, or how much level, Strength, Dexterity, Intelligence or Spirit is missing. What you can’t use yet waits.
 - It names a loot filter that fits, with its link.
 - It measures itself: Settings, “Speed” shows how fast it is on your PC.
 
