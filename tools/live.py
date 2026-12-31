@@ -33,7 +33,7 @@ def key():
         if g.returncode: said('gh auth setup-git: ' + g.stderr.strip())
 
 def test():
-    switch(); release.make('1.0.0', os.environ.get('GITHUB_REPOSITORY', '')); wrong = [l.strip() for l in run(sys.executable, '-I', 'tools/check-build.py').stdout.split('\n') if 'WRONG' in l]
+    switch(); os.makedirs('out', exist_ok=True); release.make('1.0.0', os.environ.get('GITHUB_REPOSITORY', '')); wrong = [l.strip() for l in run(sys.executable, '-I', 'tools/check-build.py').stdout.split('\n') if 'WRONG' in l]
     if wrong: said('A build has a mistake. ' + ' | '.join(wrong[:5]))
 def blob(raw): return subprocess.run(['git', 'hash-object', '-w', '--stdin'], input=raw, capture_output=True, check=True).stdout.decode().strip()
 def publish():
