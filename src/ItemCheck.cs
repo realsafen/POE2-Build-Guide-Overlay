@@ -163,7 +163,7 @@ namespace BuildGuide
         static string Plain(string s) { return Regex.Replace(s.Replace('’', '\'').Trim().ToLowerInvariant(), @"^\d+ x? ?", ""); }
         static bool Called(string wish, string name) { string n = Plain(name); if (n.Length == 0) return false; if (Plain(wish) == n) return true; foreach (string x in wish.Split(new string[] { " or ", " + ", ", " }, StringSplitOptions.None)) if (Plain(x) == n) return true; return false; }
         /// <summary>The build names the item (a unique) or its base (a Stone Charm). Otherwise only the stats count.</summary>
-        static bool Named(Wear w) { return w.Unique || w.Base.Length > 0 && !Musts(w); }
+        static bool Named(Wear w) { return w.Unique || w.Base.Length > 0 && !Musts(w) && !w.Loose; }
         static bool Musts(Wear w) { foreach (Stat s in w.Stats) if (s.Must) return true; return false; }
         static bool Is(Wear w, Item i) { return i != null && (w.Unique ? i.Rarity == "Unique" && Called(w.Name, i.Name) : Named(w) && i.Rarity != "Unique" && Called(w.Base, i.Base)); }
         static bool Any(List<Wear> l, Item i) { foreach (Wear w in l) if (Named(w) && Is(w, i) && Missing(w, i) == null) return true; return false; }
@@ -362,7 +362,7 @@ namespace BuildGuide
         bool HoldsTwoHander(string offhand) { Seat s = Sit(offhand == "Offhand" ? "Weapon" : "Weapon set 2"); Game.BaseInfo b = s.Ticked == null ? null : Game.Base(s.Ticked.Base); return s.Worn != null ? Item.TwoHands(s.Worn.Class) : b != null && Item.TwoHands(b.Class); }
 
         // ---- the build's numbers ------------------------------------------------------------------------------------------
-        bool Good(Wear w, Item i) { foreach (Stat s in w.Stats) if (s.Must && Short(w, s, i)) return false; return true; }
+        bool Good(Wear w, Item i) { if (w.Loose) return w.Enough(i); foreach (Stat s in w.Stats) if (s.Must && Short(w, s, i)) return false; return true; }
         // a unique always has its lines: when one can't be found the wording differs, and that says nothing about the roll. Some have random ones: those are marked in the build
         static bool Short(Wear w, Stat s, Item i) { return (!w.Unique || s.Sure || i.Has(s.Text)) && i.Value(s.Text) < (s.Min > 0 ? s.Min - 0.001 : 0.001); }
         /// <summary>How well the rolls fit: 1 is exactly what the build asks for. musts: only those it can't do without.</summary>

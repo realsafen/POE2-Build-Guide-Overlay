@@ -242,10 +242,16 @@ namespace BuildGuide
         /// <summary>So many milliseconds after the press the window is drawn, also at 30 frames a second. The tree is a whole new screen, so it gets twice the time.</summary>
         static int Drawn(Tap t) { return t.What == "opens" && (t.Windows & KeyWatch.Tree) != 0 ? 600 : 300; }
         void Ready() { wholeTree = guide == null || TreeCheck.Needed(guide.Me); keys.TreeAtOnce = wholeTree && guide != null; ready = set.Look && caught && guide != null && guide.Me != nobody && guide.Me.Mine && guide.Fits; }
+        double whyAt = -9999; string whyFor = "";
+        /// <summary>He opened a window of the game and nothing is read, because the build is for another class. Without a word it looks as if the program were broken. Once in ten minutes for each character.</summary>
+        void WhyNot()
+        {
+            Character c = roster == null || !caught ? null : roster.Current; if (!set.Look || guide == null || c == null || c == nobody || c.Class.Length == 0 || Game.BaseClass(c.Class) == guide.Build.Class) return; if (whyFor == c.Name && Clock - whyAt < 600) return; whyFor = c.Name; whyAt = Clock; overlay.Say("This build is for a " + guide.Build.Class + ", so I don’t read the windows of " + c.Name + ", your " + c.Class, Tone.Info, 9);
+        }
         /// <summary>On the key thread.</summary>
         void Due(Tap t)
         {
-            if (!ready) return; if (!t.Later) { Shoot(t); OnWindow(delegate { Develop(t); }); return; }
+            if (!ready) { if (t.What == "opens") OnWindow(WhyNot); return; } if (!t.Later) { Shoot(t); OnWindow(delegate { Develop(t); }); return; }
             eye.Do(delegate
             {
                 for (int left; !t.Off && (left = Drawn(t) - (int)t.Age) > 0; ) Thread.Sleep(Math.Min(left, 25)); bool aside = false; if (!t.Off && Native.Front() == t.Game) ui.Send(delegate { aside = Aside(t); }, null);

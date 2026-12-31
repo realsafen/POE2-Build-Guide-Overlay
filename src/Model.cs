@@ -64,6 +64,13 @@ namespace BuildGuide
         public string Name = "", Base = ""; public bool Unique, Must, RuneOnly;      // RuneOnly: the item stays, only runes change
         public string Why = "", After = ""; public List<string> How = new List<string>();
         public int NeedLevel, Str, Dex, Int;           // what the item asks for
+        /// <summary>A rare thing of a guide that says which stats to look for, but not how much. Its base is only a suggestion: any item with enough of these stats will do. Not for flasks and charms, there the base is what counts.</summary>
+        public bool Loose { get { return !Unique && !RuneOnly && Stats.Count > 0 && !Slot.EndsWith("flask", System.StringComparison.Ordinal) && !Slot.StartsWith("Charm", System.StringComparison.Ordinal) && Stats.TrueForAll(delegate(Stat s) { return !s.Must; }) && Stats.Exists(delegate(Stat s) { return s.Wish; }); } }
+        /// <summary>The stats of the list that an item doesn't have, the most important first.</summary>
+        public List<Stat> Without(Item i) { return Stats.FindAll(delegate(Stat s) { return i.Value(s.Text) <= 0; }); }
+        /// <summary>At least half of the list is on it. Of an item that is known by name only, the base has to be the one of the guide.</summary>
+        public bool Enough(Item i) { Game.BaseInfo b = Slot.StartsWith("Weapon", System.StringComparison.Ordinal) || Slot.StartsWith("Offhand", System.StringComparison.Ordinal) ? Game.Base(Base) : null; return i != null && (b == null || i.Class.Length == 0 || Kind(b.Class) == Kind(i.Class)) && (i.NameOnly ? i.Base.Length > 0 && Game.Bare(i.Base) == Game.Bare(Base) : Without(i).Count * 2 <= Stats.Count); }
+        static string Kind(string c) { return c.Substring(c.LastIndexOf(' ') + 1); }
         public List<Stat> Stats = new List<Stat>(); public List<string> Runes = new List<string>(); public int Sockets;
         public string Price = "", Search = ""; public int BuyAt;    // "up to 2.5 div", link to the trade site, level from which to look for it (0 = when it can be worn)
         public static Wear From(object o)
