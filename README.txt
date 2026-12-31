@@ -30,6 +30,16 @@ Ctrl+Shift+F5   small view (next step) or big view (Now, Tree, Gear, Gems, Setti
 Ctrl+C          on an item in the game: wear it, keep the old one, or save it for later
 
 
+LOAD ANY BUILD (Settings, at the top)
+
+* Maxroll: copy the link of the guide, click "Load copied link or code". The page opens in
+  your browser. Export the build planner files there, all stages. The overlay finds them in
+  your Downloads folder and makes one build of them.
+* A .build file from any other page: "Load a file". You can pick all stages at once.
+* The text of a .build file or a Path of Building code: copy it, click the same button.
+  Several stages: one after the other.
+
+
 WHAT IT LEARNS BY ITSELF
 
 * Level, area, points and most quests: from the game's log, in half a second.

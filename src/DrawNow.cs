@@ -12,7 +12,7 @@ namespace BuildGuide
         string Reads()
         {
             string keys = "inventory, skills" + (set.KeySheet > 0 ? ", character" : "") + (set.KeyTree > 0 ? " or passive tree" : ""); if (keys.IndexOf(" or ", StringComparison.Ordinal) < 0) keys = keys.Substring(0, keys.LastIndexOf(", ", StringComparison.Ordinal)) + " or" + keys.Substring(keys.LastIndexOf(", ", StringComparison.Ordinal) + 1);
-            return "It reads the game’s log, your keys and the dialogue option in the game’s settings, an item when you press Ctrl+C, and your Path of Building files. " + (!set.Look ? "" : "It takes one picture of the game when you press the key of your " + keys + " window, or Ctrl, Alt, Shift or Esc while one is open. " + (set.LookKeep ? "The last 30 stay on your PC, as you chose. " : "No picture is saved. ")) + "It goes online only to look for a new version, and sends nothing about you.";
+            return "It reads the game’s log, your keys and the dialogue option in the game’s settings, an item when you press Ctrl+C, and your Path of Building files. " + (!set.Look ? "" : "It takes one picture of the game when you press the key of your " + keys + " window, or Ctrl, Alt, Shift or Esc while one is open. " + (set.LookKeep ? "The last 30 stay on your PC, as you chose. " : "No picture is saved. ")) + "After you load a Maxroll link it looks for new .build files in your Downloads folder, for " + Fetch.Minutes + " minutes at most. It goes online only to look for a new version, and sends nothing about you.";
         }
         const float Most = 770;                     // the big view is never higher than this, longer lists scroll
         float scroll, scrollAt = -1; string scrollTab = "";
@@ -187,6 +187,7 @@ namespace BuildGuide
         float Ask(float y)
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u;
+            if (host.Fetch != null) return Downloads(host.Fetch, x, y, w);
             if (guide == null && me == null && host.LogState == Reading) return Words("Reading the game’s log", 16, true, Ink2, x, y, w, 1); if (talkFirst) return TalkPage(x, y, w); if (set.Build.Length == 0 || guide == null && me != null) return Which(x, y, w); if (stranger) return Who(x, y, w); if (guide != null && guide.Late != null) return Late(guide.Late, x, y, w);
             if (guide != null)
             {
@@ -194,6 +195,15 @@ namespace BuildGuide
                 float b = Button("look", "Look at the build", x, y, delegate { host.UseCharacter(""); Redraw(); }); b = Button("other build", "Another build", b, y, delegate { Open("Settings"); }); if (b + Measure("Another character", 13.5f, true) + 26 * u > x + w) { b = x; y += (ButtonTall + 7) * u; } Button("other me", "Another character", b, y, delegate { Open("Settings"); }); return y + ButtonTall * u + 2 * u;
             }
             if (wrong.Length > 0) return NoLog(x, y, w); y = Words("Start the game", 21, true, Ink, x, y, w, 2); return Words("I know your level as soon as you play a character.", 14.5f, false, Ink2, x, y + 2 * u, w, 3) + 2 * u;
+        }
+        /// <summary>He has opened a build page in his browser: what to click there, and the files that have come so far.</summary>
+        float Downloads(Fetch f, float x, float y, float w)
+        {
+            live = true; int n = f.Files.Count; y = Words("Get the build from Maxroll", 21, true, Ink, x, y, w, 1) + 4 * u; string[] steps = { "On the page in your browser, open the planner and click “Export Build Planner (GGG)”. It may also say “Export Build File (GGG)”.", "Download every stage of the build.", "Come back here. I find the files in your Downloads folder." };
+            for (int i = 0; i < steps.Length; i++) { Put((i + 1).ToString(), 14.5f, true, Gold, x, y); y = Words(steps[i], 14.5f, false, Ink, x + 18 * u, y, w - 18 * u, 4) + 4 * u; } y += 5 * u; Rule(x, y, w); y += 8 * u;
+            if (n == 0) y = Words("No file yet. I’m looking.", 14.5f, false, Ink2, x, y, w, 1); else for (int i = Math.Max(0, n - 8); i < n; i++) { Tick(Green, x, y + 4 * u, 12 * u); Put(Fit(System.IO.Path.GetFileNameWithoutExtension(f.Files[i]).Replace('_', ' '), 14, false, w - 18 * u), 14, false, Ink, x + 18 * u, y); y += Tall(14) + 1 * u; } y += 9 * u; if (Fixed) return Unlock(x, y, w);
+            float b = x; if (n > 0) b = Button("load fetched", n == 1 ? "Load this file" : "Load these " + n + " files", b, y, delegate { host.LoadFetched(); }); b = Button("open page", "Open the page again", b, y, delegate { host.OpenPage(); }); Button("stop fetch", "Cancel", b, y, delegate { host.StopFetch(); }); y += (ButtonTall + 8) * u;
+            return Words("Maxroll doesn’t let programs read its pages, so you have to click download yourself.", 13, false, Ink3, x, y, w, 2) + 2 * u;
         }
         /// <summary>The game already writes into its log what people say.</summary>
         bool Talks() { foreach (Sight s in host.Sights) if (s.Id == "talk") return s.Good; return false; }
@@ -226,8 +236,8 @@ namespace BuildGuide
                 string id = b.Id, name = "build " + b.Id; float h = 0, top = y; string[] l = Break(b.Line, 14, false, w - 28 * u, 3); h = 12 * u + Tall(17.5f) + l.Length * Tall(14) + 10 * u; Fill(hover == name ? Bright : Raised, x, top, w, h, 5 * u); Add(name, new RectangleF(x, top, w, h), delegate { host.UseBuild(id); Redraw(); });
                 Put(Fit(b.Name, 17.5f, true, w - 28 * u), 17.5f, true, Ink, x + 14 * u, top + 9 * u); float t = top + 10 * u + Tall(17.5f); foreach (string s in l) { Put(s, 14, false, Ink2, x + 14 * u, t); t += Tall(14); } y = top + h + 8 * u;
             }
-            if (Fixed) return Unlock(x, y + 2 * u, w); y += 4 * u; Put("Load another", 14, true, Ink2, x, y); y += Tall(14) + 5 * u; float c = Button("load code", "Copied code", x, y, delegate { host.LoadFromClipboard(); }); Button("load file", "A file", c, y, delegate { host.LoadFromFile(); }); y += (ButtonTall + 6) * u;
-            y = Words("Copy a Path of Building code first, then click “Copied code”.", 13, false, Ink3, x, y, w, 2) + 9 * u; Rule(x, y, w); y += 8 * u;
+            if (Fixed) return Unlock(x, y + 2 * u, w); y += 4 * u; Put("Load another", 14, true, Ink2, x, y); y += Tall(14) + 5 * u; float c = Button("load code", "Copied link or code", x, y, delegate { host.LoadFromClipboard(); }); Button("load file", "A file", c, y, delegate { host.LoadFromFile(); }); y += (ButtonTall + 6) * u;
+            y = Words("Copy a Maxroll link, a Path of Building code or the text of a .build file first, then click the button.", 13, false, Ink3, x, y, w, 2) + 9 * u; Rule(x, y, w); y += 8 * u;
             string found = Found(); if (found.Length > 0) { Tick(Green, x, y + 3 * u, 12 * u); y = Words(found, 13.5f, false, Ink, x + 18 * u, y, w - 18 * u, 3) + 7 * u; }
             y = Words(Reads(), 13, false, Ink2, x, y, w, 9) + 6 * u; return Words(Legal, 12, false, Ink3, x, y, w, 3);
         }

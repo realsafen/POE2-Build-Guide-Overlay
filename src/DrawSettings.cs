@@ -20,7 +20,7 @@ namespace BuildGuide
             {
                 string id = b.Id; bool used = guide != null ? guide.Build.Id == id : set.Build == id; float e = r; if (used) { if (guide != null) e = ButtonRight("about", "About it", e, y + 2 * u, delegate { slot = "about"; Redraw(); }); e = InUse("In use", e, y); } else e = ButtonRight("use " + id, "Use", r, y + 2 * u, delegate { host.UseBuild(id); Redraw(); }); if (!b.BuiltIn) e = Twice("remove " + id, "Remove", e, y + 2 * u, delegate { host.RemoveBuild(id); }); y = Row(b.Name, b.Guessed ? b.Class + ", levels worked out by the program" : b.Class, x, y, e);
             }
-            float a = Button("load code", "Load copied code", x, y + 2 * u, delegate { host.LoadFromClipboard(); }); Button("load file", "Load a file", a, y + 2 * u, delegate { host.LoadFromFile(); }); y += (ButtonTall + 4) * u; y = Words("Copy a Path of Building code first, or pick a .build file.", 13, false, Ink3, x, y + 2 * u, w, 1);
+            float a = Button("load code", "Load copied link or code", x, y + 2 * u, delegate { host.LoadFromClipboard(); }); Button("load file", "Load a file", a, y + 2 * u, delegate { host.LoadFromFile(); }); y += (ButtonTall + 4) * u; y = Words("Copy a Maxroll link, a Path of Building code or the text of a .build file first. Several stages: one after the other.", 13, false, Ink3, x, y + 2 * u, w, 2);
 
             y = Head("Character", x, y, w); if (host.Characters.Count == 0) y = Words("None seen yet. It comes by itself when you play.", 14, false, Ink2, x, y, w, 2);
             foreach (Character c in host.Characters)

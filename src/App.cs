@@ -161,7 +161,7 @@ namespace BuildGuide
             Program.Try(Compare); if (guide != null) Program.Try(guide.Beat); Ready(); Tidy(now); Visible(f, now); if (asking.Length > 0 && (now - askedAt > 12 || !overlay.Up)) AskKey("");      // he went on playing instead
             Release(); Shown(); if (now - topAt > 2) { topAt = now; if (overlay.Up && !Native.IsOurs(f)) overlay.KeepOnTop(); } if (now - drawnAt > 30) { drawnAt = now; overlay.Redraw(); }      // "3 minutes ago" gets older too
             if (caught && log == null && now - searchedAt > 3) FindLog(); if (log != null && (caught || log.State.Length > 0)) { SayLog(log.State); if (!caught && now - followedAt > 5) Caught(); } if (dirty && now - savedAt > 1) { dirty = false; savedAt = now; Save(); } if (fileDue && now - wroteAt > 3) WriteFile(false);
-            overlay.Hold(keys.Holding); if (now - optionsLook > 20) { optionsLook = now; if (shelf != null) eye.Do(Options); } if (now > sampleAt) { sampleAt = now + 10; Speed.Sample(); } if (now > sayAt) { sayAt = now + 1800; Program.Say("speed | " + Speed.Text(" | ")); }
+            Fetched(now); overlay.Hold(keys.Holding); if (now - optionsLook > 20) { optionsLook = now; if (shelf != null) eye.Do(Options); } if (now > sampleAt) { sampleAt = now + 10; Speed.Sample(); } if (now > sayAt) { sayAt = now + 1800; Program.Say("speed | " + Speed.Text(" | ")); }
             bool plays = f == game && game != IntPtr.Zero; if (log != null) log.Poll = plays || !caught ? 50 : game != IntPtr.Zero ? 200 : 500; int pause = now < hurry ? 40 : plays || overlay.Up || pops.Up ? 100 : 250; if (beat.Interval != pause) beat.Interval = pause;      // a window that comes to the front wakes it at once
         }
         void Save() { if (roster != null) roster.SaveAll(); if (nobody != null && !looking && nobody.Marks.Count > 0) Settings.Write(Path.Combine(Program.Folder, "by hand.json"), nobody.Write()); }
@@ -179,7 +179,7 @@ namespace BuildGuide
         void Appear(bool on) { overlay.Appear(on); Program.Say(on ? "overlay up" : "overlay away"); }
         void Visible(IntPtr front, double now)
         {
-            if (called && front != calledAt) called = false; if (front == game && game != IntPtr.Zero) fresh = false; if (fresh || called || Belongs(front)) unseenAt = now; bool on = (set.Up || overlay.Visiting) && now - unseenAt < 0.2; if (on != overlay.Up) Appear(on);
+            if (called && front != calledAt) called = false; if (front == game && game != IntPtr.Zero) fresh = false; if (fresh || called || fetch != null || Belongs(front)) unseenAt = now; bool on = (set.Up || overlay.Visiting) && now - unseenAt < 0.2; if (on != overlay.Up) Appear(on);
         }
         bool Belongs(IntPtr front)
         {
@@ -375,7 +375,35 @@ namespace BuildGuide
         }
         public void RemoveBuild(string id) { if (shelf == null || !shelf.Remove(id)) return; if (set.Build == id) { set.Build = shelf.All.Count > 0 ? shelf.All[0].Id : ""; set.Save(); } if (guide != null && guide.Build.Id == id) { guide.Me.Build = ""; Choose(true); } overlay.Redraw(); }
         /// <summary>The button, not the key: this may read the clipboard because he asked for it.</summary>
-        public void LoadFromClipboard() { LoadBuild(delegate { string t = TextCopied(); if (t == null) throw new FormatException("Another program holds the clipboard. Try again"); return new string[] { t }; }, ""); }
+        public void LoadFromClipboard()
+        {
+            Behind("clipboard", delegate
+            {
+                string t = TextCopied(), wrong = "", page = t == null ? "" : Fetch.Page(t, out wrong); OnWindow(delegate
+                {
+                    if (page.Length > 0) { fetch = new Fetch(page, DateTime.UtcNow, Fetch.Places()); Program.Say("build page opened"); OpenPage(); } else if (wrong.Length > 0) overlay.Say(wrong, Tone.Warning, 7); else Pasted(t);
+                });
+            });
+        }
+        readonly List<string> pasted = new List<string>(); string pastedAs = "";      // .build texts he has pasted one after the other that are stages of one build, and the build made of them
+        void Pasted(string t)
+        {
+            if (t != null && pasted.Contains(t)) { overlay.Say("You have pasted this one already", Tone.Info, 5); return; } List<string> l = new List<string>(); if (t != null && pasted.Count > 0 && pasted.TrueForAll(delegate(string p) { return Shelf.Belong(p, t); })) l.AddRange(pasted); string old = l.Count > 0 ? pastedAs : ""; if (t != null) l.Add(t);
+            LoadBuild(delegate { if (t == null) throw new FormatException("Another program holds the clipboard. Try again"); return l.ToArray(); }, "", delegate(Build b) { pasted.Clear(); pasted.AddRange(l); pastedAs = b.Id; fetch = null; if (old.Length > 0 && old != b.Id) shelf.Remove(old); if (l.Count > 1) overlay.Say(l.Count + " stages joined: " + b.Name, Tone.Good, 7); else if (t.TrimStart('\uFEFF', ' ', '\r', '\n', '\t').StartsWith("{", StringComparison.Ordinal)) overlay.Say("Loaded: " + b.Name + ". More stages? Paste them the same way", Tone.Good, 9); }, delegate { string[] n = new string[l.Count]; for (int i = 0; i < n.Length; i++) n[i] = ""; return n; });
+        }
+        // Maxroll doesn't allow programs to read its pages. So he opens it, he downloads, and this only finds the files
+        Fetch fetch; double fetchLook; bool fetching; public Fetch Fetch { get { return fetch; } }
+        public void OpenPage() { if (fetch == null) return; try { using (Process.Start(fetch.Url)) { } } catch (Exception e) { Program.Log(e); overlay.Say("Your browser didn't open. Open the link yourself", Tone.Warning, 8); } overlay.Redraw(); }      // only an address that Fetch.Page has checked
+        public void StopFetch() { fetch = null; if (overlay.Up) Open(true); overlay.Redraw(); }      // the browser is in front: the overlay stays until he goes to another window
+        void Fetched(double now)
+        {
+            Fetch f = fetch; if (f == null || fetching || now - fetchLook < 1) return; fetchLook = now; if ((DateTime.UtcNow - f.Since).TotalMinutes > Fetch.Minutes) { StopFetch(); return; }
+            fetching = true; eye.Do(delegate { List<string> l = null; try { l = f.Look(); } finally { OnWindow(delegate { fetching = false; if (l == null || fetch != f || string.Join("|", l.ToArray()) == string.Join("|", f.Files.ToArray())) return; f.Files = l; Program.Say("build files found: " + l.Count); overlay.Redraw(); }); } });
+        }
+        public void LoadFetched()
+        {
+            Fetch f = fetch; if (f == null || f.Files.Count == 0) return; List<string> l = new List<string>(f.Files); string[] names = new string[l.Count]; LoadBuild(delegate { string[] n, t = Fetch.Read(l, out n); Array.Resize(ref names, n.Length); n.CopyTo(names, 0); return t; }, f.Url, delegate(Build b) { if (fetch == f) fetch = null; Open(true); overlay.Say("Loaded: " + b.Name, Tone.Good, 5); }, delegate { return names; });
+        }
         public void LoadFromFile()
         {
             string[] f = Pick("A build: .build of the game (several parts at once are fine), or .xml from Path of Building", "Builds|*.build;*.xml;*.txt|All files|*.*", true, null); if (f == null) return; string[] n = new string[f.Length];
@@ -383,12 +411,14 @@ namespace BuildGuide
             LoadBuild(delegate { string[] t = new string[f.Length]; for (int i = 0; i < f.Length; i++) t[i] = File.ReadAllText(f[i]); return t; }, n);
         }
         /// <summary>Reads and works it out in the background: big codes take a moment.</summary>
-        void LoadBuild(Func<string[]> read, params string[] names)
+        void LoadBuild(Func<string[]> read, params string[] names) { LoadBuild(read, "", null, delegate { return names; }); }
+        /// <summary>page: where the files come from, for a build that doesn't say it itself. names are asked for after reading.</summary>
+        void LoadBuild(Func<string[]> read, string page, Action<Build> good, Func<string[]> names)
         {
             Behind("build", delegate
             {
-                Build b = null; string wrong = ""; try { b = Shelf.From(read(), names); } catch (FormatException e) { wrong = e.Message; } catch (IOException e) { wrong = "The file can't be read right now"; Program.Log(e); } catch (Exception e) { wrong = "This build can't be read"; Program.Log(e); }
-                OnWindow(delegate { if (b == null) { Program.Say("build not loaded: " + wrong); overlay.Say(wrong, Tone.Warning, 7); return; } shelf.Keep(b); UseBuild(b.Id); Choose(true); overlay.Say("Loaded: " + b.Name, Tone.Good, 5); });
+                Build b = null; string wrong = ""; try { string[] t = read(); b = Shelf.From(t, names()); if (page.Length > 0 && b.SourceUrl.Length == 0) b.SourceUrl = page; } catch (FormatException e) { wrong = e.Message; } catch (IOException e) { wrong = "The file can't be read right now"; Program.Log(e); } catch (Exception e) { wrong = "This build can't be read"; Program.Log(e); }
+                OnWindow(delegate { if (b == null) { Program.Say("build not loaded: " + wrong); overlay.Say(wrong, Tone.Warning, 7); return; } shelf.Keep(b); UseBuild(b.Id); Choose(true); if (good != null) good(b); else overlay.Say("Loaded: " + b.Name, Tone.Good, 5); overlay.Redraw(); });
             });
         }
         /// <summary>What is on the clipboard, read once. Only while another program holds it, so that nothing could be read, it tries again for a moment. Null: no luck.</summary>

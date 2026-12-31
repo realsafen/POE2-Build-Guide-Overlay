@@ -98,7 +98,7 @@ namespace BuildGuide
             if (guide != null && me != null) { now = guide.Now(3); next = guide.Next(3); warnings = guide.Warnings(); spend = guide.PointsToSpend; if (Full) { if (set.Tips) here = guide.Here(); Near(); Past(); unsure = guide.Unchecked(); if (Tab == "Gear") gear = GearCheck.All(guide); if (Tab == "Gems") { gems = GemCheck.All(guide); fix = GemCheck.Now(guide); } } }
             stranger = me != null && !me.Mine && me.Name.Length > 0;      // only a name in the log so far, perhaps another player
             talkFirst = set.Talk.Length == 0 && host.LogState != Reading && !Talks();
-            asking = talkFirst || stranger || guide == null || set.Build.Length == 0 || guide.Late != null || !guide.Fits; wrong = host.LogState == Reading ? "" : host.LogState;
+            asking = host.Fetch != null || talkFirst || stranger || guide == null || set.Build.Length == 0 || guide.Late != null || !guide.Fits; wrong = host.LogState == Reading ? "" : host.LogState;
         }
         /// <summary>Quests with a permanent bonus that are still open around here: this area first, then the ones next door, then the rest of the act.</summary>
         void Near()
@@ -127,7 +127,7 @@ namespace BuildGuide
             else
             {
                 if (!Fixed) y = TabRow(y);
-                if (Tab == "Settings" && !Fixed) h = Setup(y); else if (asking) h = Ask(y + 8 * u); else if (Tab == "Tree") h = TreeTab(y); else if (Tab == "Gear") h = GearTab(y); else if (Tab == "Gems") h = GemTab(y); else h = NowTab(y);
+                if (Tab == "Settings" && !Fixed && host.Fetch == null) h = Setup(y); else if (asking) h = Ask(y + 8 * u); else if (Tab == "Tree") h = TreeTab(y); else if (Tab == "Gear") h = GearTab(y); else if (Tab == "Gems") h = GemTab(y); else h = NowTab(y);
             }
             h += 10 * u; if (!set.Locked) Grip(h); return h;
         }
