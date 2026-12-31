@@ -29,10 +29,10 @@ namespace BuildGuide
                 if (shown < 3 || s.Take.Out && st == State.Now) { Stop c = new Stop(); c.Step = s; c.Node = n; c.Can = st == State.Now; coming.Add(c); shown++; } else if (!s.Take.Out && s.Level < end) ahead.Add(n.Num);
             }
             strange.Clear(); swap = guide.Swap; foreach (Game.Node n in swap.Wrong) strange.Add(n.Num); foreach (Game.Node n in swap.Crown) strange.Add(n.Num);
-            if (swap.Back > 0 && !swap.Wait && !coming.Exists(delegate(Stop c) { return c.Can; }))      // no point to spend: then the next thing is to give one back
+            List<Move> first = swap.Back > 0 && !swap.Wait ? swap.Moves : swap.CrownMoves; if (first.Count > 0 && !coming.Exists(delegate(Stop c) { return c.Can; }))      // no point to spend: then the next thing is to give one back
             {
                 foreach (Stop c in coming) if (!c.Step.Take.Out && c.Step.Level < end) ahead.Add(c.Node.Num); coming.Clear();
-                foreach (Move m in swap.Moves) { if (!m.Out || coming.Count == 3) continue; Stop c = new Stop(); c.Node = m.Node; c.Can = true; Step s = c.Step = new Step(); s.Kind = Kind.Refund; s.Take = new Take(); s.Take.Node = m.Node.Num; s.Take.Id = m.Node.Id; s.Take.Out = true; coming.Add(c); }
+                foreach (Move m in first) { if (!m.Out || coming.Count == 3) continue; Stop c = new Stop(); c.Node = m.Node; c.Can = true; Step s = c.Step = new Step(); s.Kind = Kind.Refund; s.Take = new Take(); s.Take.Node = m.Node.Num; s.Take.Id = m.Node.Id; s.Take.Out = true; coming.Add(c); }
             }
             treeSum = 7; foreach (int n in strange) treeSum += n * 15485863L; foreach (int n in have) treeSum += n * 7919L; foreach (int n in ahead) treeSum += n * 104729L;
         }
@@ -57,12 +57,12 @@ namespace BuildGuide
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u; if (!paint) Points(); y += 2 * u; float tall = Math.Min(MapTall * u, Math.Max(140 * u, Tallest(Home) - y - 240 * u)); map = new RectangleF(x, y, w, tall); if (!paint) Frame(); Map(); y += tall + 7 * u;
             float k = Key("Taken", Taken, x, y); k = Key("Next", Color.White, k, y); k = Key("Later", Ahead, k, y); if (strange.Count > 0) Key("Not in the build", Red, k, y); else if (coming.Exists(delegate(Stop c) { return c.Step.Take.Out; })) Key("Refund", Orange, k, y); string from = me.PointsFrom.Length > 0 ? Source(me.PointsFrom, me.PointsAt) : "No points seen yet"; PutRight(from, 13, false, Ink3, x + w, y); y += Tall(13) + 6 * u;
-            if (picked == null && strange.Count > 0) return Rolling(y, Strangers); float low = y + 160 * u; if (picked != null) y = Chosen(picked, x, y, w); else y = Coming(x, y, w); return Words(InGame(), 13, false, Ink3, x, Math.Max(y, low) + 2 * u, w, 2);
+            if (picked == null && strange.Count + swap.Turns.Count > 0) return Rolling(y, Strangers); float low = y + 160 * u; if (picked != null) y = Chosen(picked, x, y, w); else y = Coming(x, y, w); return Words(InGame(), 13, false, Ink3, x, Math.Max(y, low) + 2 * u, w, 2);
         }
         /// <summary>The game can mark the next points on its own tree. One quiet line about how far that is.</summary>
         string InGame()
         {
-            string f = host.GameFileState; if (f == "off") return "The game can mark these points on its own tree. Switch it on in Settings."; if (f.EndsWith("picked in the game", StringComparison.Ordinal)) return "The game marks these points on its own tree too.";
+            if (!me.PointsWhole && me.Level > 1) return Show(); string f = host.GameFileState; if (f == "off") return "The game can mark these points on its own tree. Switch it on in Settings."; if (f.EndsWith("picked in the game", StringComparison.Ordinal)) return "The game marks these points on its own tree too.";
             return f.IndexOf("Pick it once", StringComparison.Ordinal) >= 0 ? "The game can mark these too: pick “Build Guide " + me.Name + "” once in its tree." : "";
         }
         float Key(string word, Color c, float x, float y) { Dot(c, x, y + 5 * u, 8 * u); Put(word, 13, false, Ink2, x + 13 * u, y); return x + 13 * u + Measure(word, 13, false) + 16 * u; }
@@ -71,25 +71,46 @@ namespace BuildGuide
         /// <summary>What he can take now, if anything. Then all points the build doesn’t have, in the order in which he can swap them.</summary>
         float Strangers(float y)
         {
-            float x = Pad * u, w = (Broad - 2 * Pad) * u; int n = swap.Wrong.Count, change = guide.ChangeAt; string cls = guide.Build.Class; if (n == 0 || coming.Exists(delegate(Stop c) { return c.Can && !c.Step.Take.Out; })) y = Coming(x, y, w) + 4 * u;
+            float x = Pad * u, w = (Broad - 2 * Pad) * u; int n = swap.Wrong.Count, change = guide.ChangeAt; string cls = guide.Build.Class; if (!coming.Exists(delegate(Stop c) { return c.Step.Id.Length == 0; }) && (n == 0 || coming.Exists(delegate(Stop c) { return c.Can && !c.Step.Take.Out; }))) y = Coming(x, y, w) + 4 * u;
             if (n > 0)
             {
                 Dot(Red, x, y + 6 * u, 9 * u); y = Words(n + (n == 1 ? " point isn’t" : " points aren’t") + " in this build", 17, true, Ink, x + 15 * u, y, w - 15 * u, 2); bool near = swap.Wait && me.Level < change;
-                y = Words(swap.Wait ? near ? "Better wait: at level " + change + " you change the whole tree anyway. " + (swap.Back > 0 ? "Too weak to go on? Then swap now, " + Guide.Refunds(swap.Back) + ":" : "") : "Give them back together with the big change." : !swap.Known ? "I don’t know your whole tree yet. Press Import in Path of Building, then you get a safe order here." : Guide.Refunds(swap.Back) + ". In this order your tree never falls apart:", 14, false, Ink2, x, y, w, 4) + 5 * u;
+                y = Words(swap.Wait ? near ? "Better wait: at level " + change + " you change the whole tree anyway. " + (swap.Back > 0 ? "Too weak to go on? Then swap now, " + swap.Text(swap.Back) + ":" : "") : "Give them back together with the big change." : !swap.Known ? Show() + " Then you get a safe order here." : Upper(swap.Text(swap.Back)) + ". In this order your tree never falls apart:", 14, false, Ink2, x, y, w, 4) + 5 * u;
                 if (swap.Moves.Count == 0) foreach (Game.Node m in swap.Wrong) y = Row("", m.NameFor(cls), "", m, x, y, w);
-                int no = 0; for (int i = 0; i < swap.Moves.Count; i++)
+                y = Rows(swap.Moves, x, y, w);
+            }
+            if (swap.Turns.Count > 0)
+            {
+                n = swap.Turns.Count; Dot(Orange, x, y + 12 * u, 9 * u); y = Words(n + (n == 1 ? " attribute point is" : " attribute points are") + " set differently", 17, true, Ink, x + 15 * u, y + 6 * u, w - 15 * u, 2); y = Words("Only the numbers count, not where they are.", 14, false, Ink2, x, y, w, 2) + 5 * u;
+                foreach (KeyValuePair<Game.Node, string> t in swap.Turns) { string has; me.Picks.TryGetValue(t.Key.Id, out has); y = Row("", "This one is " + has + ", the build wants " + t.Value, "", t.Key, x, y, w); }
+            }
+            if (swap.Crown.Count > 0)
+            {
+                n = swap.Crown.Count; Dot(Red, x, y + 12 * u, 9 * u); y = Words(n + (n == 1 ? " ascendancy point isn’t" : " ascendancy points aren’t") + " in this build", 17, true, Ink, x + 15 * u, y + 6 * u, w - 15 * u, 2); if (swap.CrownMoves.Count > 0) y = Rows(swap.CrownMoves, x, Words(Upper(swap.Text(swap.CrownBack)) + ", in this order:", 14, false, Ink2, x, y, w, 2) + 5 * u, w); else foreach (Game.Node m in swap.Crown) y = Row("", m.NameFor(cls), "", m, x, y, w);
+            }
+            return y;
+        }
+        /// <summary>Give back, take, give back ... with a number for each refund.</summary>
+        float Rows(List<Move> moves, float x, float y, float w)
+        {
+                int no = 0; for (int i = 0; i < moves.Count; i++)
                 {
-                    Move m = swap.Moves[i]; if (!m.Out) { y = Row("", "Take " + Called(m), "", m.Node, x, y, w); continue; } List<string> take = new List<string>(); while (i + 1 < swap.Moves.Count && !swap.Moves[i + 1].Out) take.Add(Called(swap.Moves[++i]));
+                    Move m = moves[i]; if (!m.Out) { y = Row("", "Take " + Called(m), "", m.Node, x, y, w); continue; } List<string> take = new List<string>(); while (i + 1 < moves.Count && !moves[i + 1].Out) take.Add(Called(moves[++i]));
                     y = Row((++no).ToString(), "Give back " + Called(m), (m.Entry != null ? "You get it back later. " : "") + (take.Count > 0 ? "Then take " + Plan.And(take) : ""), m.Node, x, y, w);
                 }
-            }
-            if (swap.Crown.Count > 0) { y = Words("Ascendancy points that aren’t in this build", 14, true, Ink, x, y + 6 * u, w, 2) + 2 * u; foreach (Game.Node m in swap.Crown) y = Row("", m.NameFor(cls), "", m, x, y, w); } return y;
+                return y;
+        }
+        static string Upper(string s) { return char.ToUpperInvariant(s[0]) + s.Substring(1); }
+        /// <summary>How the overlay gets to know his whole tree.</summary>
+        string Show()
+        {
+            if (!set.Look) return "I don’t know your whole tree yet. Switch on “" + LookName + "” in Settings, then open your tree in the game."; string s = TreeCheck.Hint(me); return s.Length == 0 ? "I don’t know your whole tree yet. Open it in the game with " + Settings.KeyName(set.KeyTree) + " and zoom out." : s + "Then press Ctrl.";
         }
         string Called(Move m) { return m.Entry != null ? Plan.NameOf(m.Entry, guide.Build.Class) + (m.Entry.Set > 0 && !m.Out ? " (set " + m.Entry.Set + ")" : "") : m.Node.Type == 6 ? "an attribute point" : Plan.Nice(m.Node.NameFor(guide.Build.Class)); }
         /// <summary>One point. A click shows it on the map.</summary>
         float Row(string no, string what, string then, Game.Node n, float x, float y, float w)
         {
-            string name = "row " + n.Num + " " + no; float top = y, dx = 26 * u; if (view.IsEmpty || y < view.Bottom && y > view.Top - 60 * u) { if (no.Length > 0) Put(no, 13.5f, true, Ink3, x, y); else Dot(strange.Contains(n.Num) ? Red : Ahead, x + 2 * u, y + 6 * u, 7 * u); }
+            string name = "row " + n.Num + " " + no; float top = y, dx = 26 * u; if (view.IsEmpty || y < view.Bottom && y > view.Top - 60 * u) { if (no.Length > 0) Put(no, 13.5f, true, Ink3, x, y); else Dot(strange.Contains(n.Num) ? Red : swap.Turns.Exists(delegate(KeyValuePair<Game.Node, string> t) { return t.Key == n; }) ? Orange : Ahead, x + 2 * u, y + 6 * u, 7 * u); }
             y = Words(what, 14, true, hover == name ? Color.White : Ink, x + dx, y, w - dx, 2); y = Words(then, 13, false, Ink2, x + dx, y, w - dx, 2) + 4 * u; Add(name, new RectangleF(x, top - 2 * u, w, y - top), delegate { Show(n); }); return y;
         }
 
@@ -113,7 +134,7 @@ namespace BuildGuide
         {
             string cls = guide.Build.Class; bool has = have.Contains(n.Num); Take t = null, o = null; foreach (Take a in guide.Build.Points) if (a.Node == n.Num) { if (a.Out) o = a; else if (t == null) t = a; }
             string name = t != null && t.Pick.Length > 0 ? t.Pick : n.NameFor(cls), mark = has ? "You have it" : "You don’t have it"; float right = PutRight(mark, 14, true, has ? Green : Ink3, x + w, y + 4 * u) - 6 * u; if (has) { Tick(Green, right - 12 * u, y + 8 * u, 12 * u); right -= 18 * u; }
-            y = Words(name, 19, true, Ink, x, y, right - x - 8 * u, 2); foreach (string s in n.StatsFor(cls)) y = Words(s, 14, false, Ink2, x, y, w, 2);
+            y = Words(name, 19, true, Ink, x, y, right - x - 8 * u, 2); foreach (string s in n.StatsFor(cls)) y = Words(s, 14, false, Ink2, x, y, w, 2); string pick; if (has && me.Picks.TryGetValue(n.Id, out pick)) y = Words("You picked " + pick, 14, true, Ink, x, y, w, 1);
             string when = t == null ? "Not in this build" : "In this build from level " + t.Level + (o != null ? " to " + o.Level + ", then refund it" : ""); y = Words(when, 14, false, t == null ? Orange : Ink2, x, y, w, 1); if (t != null) y = Words(Before(guide.Steps.Find(delegate(Step s) { return s.Take == t; })), 14, false, Ink2, x, y, w, 2); y += 9 * u;
             if (n.Type != 5 && n.Type != 4 && !set.Locked) { float b = Button("have", has ? "I don’t have it" : "I have it", x, y, delegate { guide.HavePoint(n.Num, !has); Redraw(); }); Button("back", "Back", b, y, delegate { picked = null; Redraw(); }); y += ButtonTall * u; } return y;
         }
@@ -199,7 +220,7 @@ namespace BuildGuide
             for (int i = coming.Count - 1; i >= 0; i--) if (coming[i].Step.Take.Out && i >= 3) Cross(coming[i].Node); for (int i = Math.Min(3, coming.Count) - 1; i >= 0; i--) { PointF p = On(coming[i].Node); if (coming[i].Step.Take.Out) Cross(coming[i].Node); Number(i, p.X, p.Y, Math.Max((i == 0 ? 12.5f : 10) * u, Radius(coming[i].Node) + (i == 0 ? 3 : 1.5f) * u), coming[i]); }
             for (int i = 0; i < Math.Min(3, coming.Count); i++) if (coming[i].Step.Take.Out) { if (i == 0 || coming[i - 1].Node != coming[i].Node) Label0(coming[i].Node, "Refund", 13, true, Orange, used); } else if (i == 0) Label0(coming[i].Node, Name0(coming[i]), 14.5f, true, Ink, used); else if (zoom > 0.1f) Label0(coming[i].Node, Name0(coming[i]), 13, false, Ink2, used);
             for (int i = 3; i < coming.Count && zoom > 0.1f; i++) if (coming[i].Step.Take.Out) Label0(coming[i].Node, "Refund", 13, false, Orange, used);
-            if (picked != null) Halo(picked, Ink); if (over != null && over != picked) { Halo(over, Ink2); used.Clear(); Label0(over, over.NameFor(guide.Build.Class), 14, true, Ink, used); } view = RectangleF.Empty;
+            foreach (KeyValuePair<Game.Node, string> t in swap.Turns) Halo(t.Key, Orange); if (picked != null) Halo(picked, Ink); if (over != null && over != picked) { Halo(over, Ink2); used.Clear(); Label0(over, over.NameFor(guide.Build.Class), 14, true, Ink, used); } view = RectangleF.Empty;
         }
         string Name0(Stop c) { return c.Step.Take.Pick.Length > 0 ? c.Step.Take.Pick : c.Node.NameFor(guide.Build.Class); }
         /// <summary>1, 2, 3: the same numbers as in the list below the map.</summary>

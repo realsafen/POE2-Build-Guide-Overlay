@@ -24,7 +24,7 @@ namespace BuildGuide
             float word = Math.Max(left, right) < 0.8f && !top.Holes ? 0 : Title(top, u, mid, out seen, log); int[] line = word > 0 || top.Holes ? Label(box, u, log) : null;
             bool open = word >= 0.76f && Math.Max(left, right) >= 0.8f && seen >= 8 || word >= 0.8f && seen >= 4 && line != null; if (log != null || open) s.Why += " tree " + word.ToString("0.00", CultureInfo.InvariantCulture) + (seen < 13 ? " of " + seen + " letters" : "");
             if (log != null) log.AppendLine("tree ends " + left.ToString("0.000", CultureInfo.InvariantCulture) + " moved " + dx.ToString("0.0", CultureInfo.InvariantCulture) + " " + dy.ToString("0.0", CultureInfo.InvariantCulture) + ", " + right.ToString("0.000", CultureInfo.InvariantCulture) + " moved " + x.ToString("0.0", CultureInfo.InvariantCulture) + " " + y.ToString("0.0", CultureInfo.InvariantCulture));
-            if (!open) return false; s.Window = "tree"; if (line != null) Points(box, u, line, s, log); return true;
+            if (!open) return false; s.Window = "tree"; if (line != null) Points(box, u, line, s, log); try { Nodes(game, u, s, log); } catch (Exception e) { s.Nodes.Clear(); s.NodesSeen = false; s.Why += " ERROR " + e.GetType().Name + ": " + e.Message; } return true;
         }
 
         /// <summary>
@@ -69,8 +69,8 @@ namespace BuildGuide
                 int y = line + (int)Math.Round((i == 0 ? 56 : 110) * u), x = (int)Math.Round(v.Area.Right - 244 * u); List<float[]> l = Spots(Store.Regular, p, "Weap", (int)(19 * u), (int)Math.Ceiling(23 * u), x - far, x + far, y - 2, y + 2); if (l.Count == 0 || l[0][3] < 0.72f) { if (log != null) log.AppendLine("points: no line for weapon set " + (i + 1)); continue; }
                 found++; string text; Pair(p, (int)l[0][0], (int)l[0][2], v.Area.Right - 30 * u, u, out left[i], out all[i], out text); if (log != null) log.AppendLine("points: weapon set " + (i + 1) + " " + l[0][3].ToString("0.00", CultureInfo.InvariantCulture) + " size " + l[0][0] + " at " + l[0][1] + ", " + l[0][2] + ": " + text);
             }
-            if (found == 2) { if (left[0] >= 0 && left[1] >= 0 && all[0] == all[1] && Math.Max(left[0], left[1]) <= all[0]) s.SetPoints = Math.Abs(left[0] - left[1]); }
-            else if (found == 0) { double a, b; float field = Plate.Fits(v, u, "search", out a, out b), other = field >= 0.8f ? 0 : Plate.Fits(v, u, "search", out a, out b, 58 * u); field = Math.Max(field, other); if (log != null) log.AppendLine("points: search field " + field.ToString("0.00", CultureInfo.InvariantCulture) + " moved " + b.ToString("0.0", CultureInfo.InvariantCulture)); if (field >= 0.8f) s.SetPoints = 0; }
+            if (found == 2) { if (left[0] >= 0 && left[1] >= 0 && all[0] == all[1] && Math.Max(left[0], left[1]) <= all[0]) { s.SetPoints = Math.Abs(left[0] - left[1]); s.SetUsed = new int[] { all[0] - left[0], all[1] - left[1] }; } }
+            else if (found == 0) { double a, b; float field = Plate.Fits(v, u, "search", out a, out b), other = field >= 0.8f ? 0 : Plate.Fits(v, u, "search", out a, out b, 58 * u); field = Math.Max(field, other); if (log != null) log.AppendLine("points: search field " + field.ToString("0.00", CultureInfo.InvariantCulture) + " moved " + b.ToString("0.0", CultureInfo.InvariantCulture)); if (field >= 0.8f) { s.SetPoints = 0; s.SetUsed = new int[2]; } }
         }
 
         /// <summary>"8 (24)" at the right end of a line: 8 are left of 24. The number in brackets is written in grey. Each is -1 when it isn't certain.</summary>

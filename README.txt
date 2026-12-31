@@ -1,4 +1,4 @@
-BUILD GUIDE FOR PATH OF EXILE 2
+﻿BUILD GUIDE FOR PATH OF EXILE 2
 
 Shows the next step of your build while you level: point, gem, item, rune or quest.
 
@@ -31,16 +31,19 @@ Ctrl+C          on an item in the game: wear it, keep the old one, or save it fo
 WHAT IT LEARNS BY ITSELF
 
 * Level, area, points and most quests: from the game's log, in half a second.
-* Everything at once, with one click: keep Path of Building open and press Import there now
-  and then. Gear, runes, gems, points, quests and resistances are right 3 seconds later.
+* You need no other program. If you use Path of Building anyway: press Import there now and
+  then. Gear, runes, gems, points, quests and resistances are right 3 seconds later.
   Nothing to save. (Go through a door first, the game gives out new data only then.)
 * What you wear and quest items in your bag, when you open or close your inventory (I);
-  skills with levels, supports and empty sockets (G); resistances and life (C); points to
-  spend on the passive tree (P). It says what is wrong or missing and what to put where.
-  It looks at one picture for each key you press (these keys, Esc, or Ctrl, Alt and Shift
-  while the window is open) and throws it away. GGG doesn't allow more. So what you change
-  with the mouse is seen when you close the window.
-* Points that aren't in the build are red on the Tree page, with a safe order to swap them.
+  skills with levels, supports and empty sockets (G); resistances and life (C); your points
+  and the attributes you picked on the passive tree (P). It says what is wrong or missing
+  and what to put where. It looks at one picture for each key you press (these keys, Esc,
+  or Ctrl, Alt and Shift while the window is open) and throws it away. GGG doesn't allow
+  more. So what you change with the mouse is seen when you close the window.
+* It started later than your character? Open the passive tree (P), zoom all the way out and
+  press Ctrl. It says which part of the tree it hasn't seen yet: move there, press Ctrl again.
+* Points that aren't in the build are red on the Tree page, with a safe order to swap them,
+  also for ascendancy points and attributes (+5).
 * The Tree page comes up by itself with the game's passive tree while you have points to
   spend. Settings has a switch for it, and one for the tips about areas and quest items.
 * Settings, "What I see" shows how fresh all that is, and what you can do.
