@@ -29,6 +29,7 @@ It never reads the game's memory, never presses a key, and never opens Path of B
 | RosterLook.cs | after a login: does the picture of the bag or the skills fit the character it is taken for? If not, it waits until that is clear |
 | Plan.cs | makes one list of steps from a build |
 | Guide.cs | what to do now, what comes next, warnings, pop-ups, late start |
+| Swap.cs | points that aren't in the build and a safe order to swap them, what waits for Spirit, and what "That's right" must not tick because it was seen to be otherwise |
 | ItemText.cs, ItemCheck.cs | reads an item text, compares it with the build |
 | Fists.cs | the Monk's gloves: which line they have while he wears them, and which one on the market |
 | Look.cs, LookBag.cs, LookSkills.cs, LookTree.cs | read the picture of the game: what is worn, the bag, the skills window, the passive tree. They compare it with the game's own pictures and letters, and only take what is certain |

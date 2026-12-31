@@ -15,7 +15,7 @@ namespace BuildGuide
         const float MapTall = 316, Near0 = 0.17f; static readonly Color Ground = Hex(0x0C0A08), Path = Hex(0x393128), Knot = Hex(0x4B4136), Taken = Hex(0xBB9049), Ahead = Hex(0x8C8171);
         PointF eye; float zoom = Near0; bool follow = true, fitted = true; PointF eyeAt; Game.Node picked, over;      // eye: what is in the middle, in the game's units. zoom: units per pixel at size 1. follow: stay with the next point. fitted: so far away that the next three are in the picture, until he zooms
         sealed class Stop { public Step Step; public Game.Node Node; public bool Can; }
-        readonly List<Stop> coming = new List<Stop>(); readonly HashSet<int> have = new HashSet<int>(), ahead = new HashSet<int>(); long treeSum; RectangleF map;
+        readonly List<Stop> coming = new List<Stop>(); readonly HashSet<int> have = new HashSet<int>(), ahead = new HashSet<int>(), strange = new HashSet<int>(); Swaps swap = new Swaps(); long treeSum; RectangleF map;      // strange: points he has that the build doesn’t, in red
 
         /// <summary>Which points he has, which three come next and which later. Points of the time after the big change are left out until then: they are another tree.</summary>
         void Points()
@@ -28,12 +28,23 @@ namespace BuildGuide
                 if (pass == 0) { if (seen.Add(n.Num)) have.Remove(n.Num); if (st == State.Done || st == State.Replaced) { if (s.Take.Out) have.Remove(n.Num); else have.Add(n.Num); continue; } } if (st != State.Now && st != State.Later || turn != pass) continue;
                 if (shown < 3 || s.Take.Out && st == State.Now) { Stop c = new Stop(); c.Step = s; c.Node = n; c.Can = st == State.Now; coming.Add(c); shown++; } else if (!s.Take.Out && s.Level < end) ahead.Add(n.Num);
             }
-            treeSum = 7; foreach (int n in have) treeSum += n * 7919L; foreach (int n in ahead) treeSum += n * 104729L;
+            strange.Clear(); swap = guide.Swap; foreach (Game.Node n in swap.Wrong) strange.Add(n.Num); foreach (Game.Node n in swap.Crown) strange.Add(n.Num);
+            if (swap.Back > 0 && !swap.Wait && !coming.Exists(delegate(Stop c) { return c.Can; }))      // no point to spend: then the next thing is to give one back
+            {
+                foreach (Stop c in coming) if (!c.Step.Take.Out && c.Step.Level < end) ahead.Add(c.Node.Num); coming.Clear();
+                foreach (Move m in swap.Moves) { if (!m.Out || coming.Count == 3) continue; Stop c = new Stop(); c.Node = m.Node; c.Can = true; Step s = c.Step = new Step(); s.Kind = Kind.Refund; s.Take = new Take(); s.Take.Node = m.Node.Num; s.Take.Id = m.Node.Id; s.Take.Out = true; coming.Add(c); }
+            }
+            treeSum = 7; foreach (int n in strange) treeSum += n * 15485863L; foreach (int n in have) treeSum += n * 7919L; foreach (int n in ahead) treeSum += n * 104729L;
         }
         /// <summary>The next three points in one picture. One that is too far away for that, like an ascendancy point, stays outside.</summary>
         void Frame()
         {
             if (!follow || coming.Count == 0) return; float x0 = 0, x1 = 0, y0 = 0, y1 = 0, z = 0; if (!fitted) { eye = new PointF(coming[0].Node.X, coming[0].Node.Y); return; }
+            if (swap.Wrong.Count > 0 && !coming.Exists(delegate(Stop c) { return c.Can; }))      // nothing to do on the tree now: then all the red ones
+            {
+                x0 = y0 = float.MaxValue; x1 = y1 = float.MinValue; foreach (Game.Node a in swap.Wrong) { x0 = Math.Min(x0, a.X); x1 = Math.Max(x1, a.X); y0 = Math.Min(y0, a.Y); y1 = Math.Max(y1, a.Y); }
+                eye = new PointF((x0 + x1) / 2, (y0 + y1) / 2); zoom = Settings.Between(Math.Min((map.Width / u - 60) / Math.Max(1, x1 - x0), (map.Height / u - 60) / Math.Max(1, y1 - y0)), 0.02f, Near0); return;
+            }
             for (int n = Math.Min(3, coming.Count); n > 0; n--)
             {
                 x0 = y0 = float.MaxValue; x1 = y1 = float.MinValue; for (int i = 0; i < n; i++) { Game.Node a = coming[i].Node; x0 = Math.Min(x0, a.X); x1 = Math.Max(x1, a.X); y0 = Math.Min(y0, a.Y); y1 = Math.Max(y1, a.Y); }
@@ -45,8 +56,8 @@ namespace BuildGuide
         float TreeTab(float y)
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u; if (!paint) Points(); y += 2 * u; float tall = Math.Min(MapTall * u, Math.Max(140 * u, Tallest(Home) - y - 240 * u)); map = new RectangleF(x, y, w, tall); if (!paint) Frame(); Map(); y += tall + 7 * u;
-            float k = Key("Taken", Taken, x, y); k = Key("Next", Color.White, k, y); k = Key("Later", Ahead, k, y); if (coming.Exists(delegate(Stop c) { return c.Step.Take.Out; })) Key("Refund", Orange, k, y); string from = me.PointsFrom.Length > 0 ? Source(me.PointsFrom, me.PointsAt) : "No points seen yet"; PutRight(from, 13, false, Ink3, x + w, y); y += Tall(13) + 6 * u;
-            float low = y + 160 * u; if (picked != null) y = Chosen(picked, x, y, w); else y = Coming(x, y, w); return Words(InGame(), 13, false, Ink3, x, Math.Max(y, low) + 2 * u, w, 2);
+            float k = Key("Taken", Taken, x, y); k = Key("Next", Color.White, k, y); k = Key("Later", Ahead, k, y); if (strange.Count > 0) Key("Not in the build", Red, k, y); else if (coming.Exists(delegate(Stop c) { return c.Step.Take.Out; })) Key("Refund", Orange, k, y); string from = me.PointsFrom.Length > 0 ? Source(me.PointsFrom, me.PointsAt) : "No points seen yet"; PutRight(from, 13, false, Ink3, x + w, y); y += Tall(13) + 6 * u;
+            if (picked == null && strange.Count > 0) return Rolling(y, Strangers); float low = y + 160 * u; if (picked != null) y = Chosen(picked, x, y, w); else y = Coming(x, y, w); return Words(InGame(), 13, false, Ink3, x, Math.Max(y, low) + 2 * u, w, 2);
         }
         /// <summary>The game can mark the next points on its own tree. One quiet line about how far that is.</summary>
         string InGame()
@@ -55,6 +66,32 @@ namespace BuildGuide
             return f.IndexOf("Pick it once", StringComparison.Ordinal) >= 0 ? "The game can mark these too: pick “Build Guide " + me.Name + "” once in its tree." : "";
         }
         float Key(string word, Color c, float x, float y) { Dot(c, x, y + 5 * u, 8 * u); Put(word, 13, false, Ink2, x + 13 * u, y); return x + 13 * u + Measure(word, 13, false) + 16 * u; }
+
+        // ---- points that aren't in the build --------------------------------------------------------------------
+        /// <summary>What he can take now, if anything. Then all points the build doesn’t have, in the order in which he can swap them.</summary>
+        float Strangers(float y)
+        {
+            float x = Pad * u, w = (Broad - 2 * Pad) * u; int n = swap.Wrong.Count, change = guide.ChangeAt; string cls = guide.Build.Class; if (n == 0 || coming.Exists(delegate(Stop c) { return c.Can && !c.Step.Take.Out; })) y = Coming(x, y, w) + 4 * u;
+            if (n > 0)
+            {
+                Dot(Red, x, y + 6 * u, 9 * u); y = Words(n + (n == 1 ? " point isn’t" : " points aren’t") + " in this build", 17, true, Ink, x + 15 * u, y, w - 15 * u, 2); bool near = swap.Wait && me.Level < change;
+                y = Words(swap.Wait ? near ? "Better wait: at level " + change + " you change the whole tree anyway. " + (swap.Back > 0 ? "Too weak to go on? Then swap now, " + Guide.Refunds(swap.Back) + ":" : "") : "Give them back together with the big change." : !swap.Known ? "I don’t know your whole tree yet. Press Import in Path of Building, then you get a safe order here." : Guide.Refunds(swap.Back) + ". In this order your tree never falls apart:", 14, false, Ink2, x, y, w, 4) + 5 * u;
+                if (swap.Moves.Count == 0) foreach (Game.Node m in swap.Wrong) y = Row("", m.NameFor(cls), "", m, x, y, w);
+                int no = 0; for (int i = 0; i < swap.Moves.Count; i++)
+                {
+                    Move m = swap.Moves[i]; if (!m.Out) { y = Row("", "Take " + Called(m), "", m.Node, x, y, w); continue; } List<string> take = new List<string>(); while (i + 1 < swap.Moves.Count && !swap.Moves[i + 1].Out) take.Add(Called(swap.Moves[++i]));
+                    y = Row((++no).ToString(), "Give back " + Called(m), (m.Entry != null ? "You get it back later. " : "") + (take.Count > 0 ? "Then take " + Plan.And(take) : ""), m.Node, x, y, w);
+                }
+            }
+            if (swap.Crown.Count > 0) { y = Words("Ascendancy points that aren’t in this build", 14, true, Ink, x, y + 6 * u, w, 2) + 2 * u; foreach (Game.Node m in swap.Crown) y = Row("", m.NameFor(cls), "", m, x, y, w); } return y;
+        }
+        string Called(Move m) { return m.Entry != null ? Plan.NameOf(m.Entry, guide.Build.Class) + (m.Entry.Set > 0 && !m.Out ? " (set " + m.Entry.Set + ")" : "") : m.Node.Type == 6 ? "an attribute point" : Plan.Nice(m.Node.NameFor(guide.Build.Class)); }
+        /// <summary>One point. A click shows it on the map.</summary>
+        float Row(string no, string what, string then, Game.Node n, float x, float y, float w)
+        {
+            string name = "row " + n.Num + " " + no; float top = y, dx = 26 * u; if (view.IsEmpty || y < view.Bottom && y > view.Top - 60 * u) { if (no.Length > 0) Put(no, 13.5f, true, Ink3, x, y); else Dot(strange.Contains(n.Num) ? Red : Ahead, x + 2 * u, y + 6 * u, 7 * u); }
+            y = Words(what, 14, true, hover == name ? Color.White : Ink, x + dx, y, w - dx, 2); y = Words(then, 13, false, Ink2, x + dx, y, w - dx, 2) + 4 * u; Add(name, new RectangleF(x, top - 2 * u, w, y - top), delegate { Show(n); }); return y;
+        }
 
         // ---- in words -------------------------------------------------------------------------------------------
         float Coming(float x, float y, float w)
@@ -136,7 +173,7 @@ namespace BuildGuide
                 foreach (Game.Node n in knots)
                 {
                     if (n.X < x0 - 90 || n.X > x1 + 90 || n.Y < y0 - 90 || n.Y > y1 + 90) continue; bool has = have.Contains(n.Num), later = ahead.Contains(n.Num); if (far && !has && !later && (n.Type == 0 || n.Type == 6)) continue; float r = Radius(n), cx = (n.X - x0) * k, cy = (n.Y - y0) * k; if (has || later) r = Math.Max(r, 2.2f * u);
-                    q.FillPath(Brush(Ground), Shape(n, cx, cy, r + Math.Max(1, 2.4f * u * zoom / Near0))); q.FillPath(Brush(has ? Taken : later ? Hex(0x655B4E) : Knot), Shape(n, cx, cy, r)); if (n.Type != 0 && n.Type != 6 && r > 3.4f * u) q.FillPath(Brush(Ground), Shape(n, cx, cy, r * (has ? 0.62f : 0.7f))); if (n.Type != 0 && n.Type != 6 && r > 3.4f * u) q.FillPath(Brush(has ? Taken : later ? Hex(0x655B4E) : Path), Shape(n, cx, cy, r * 0.46f));
+                    q.FillPath(Brush(Ground), Shape(n, cx, cy, r + Math.Max(1, 2.4f * u * zoom / Near0))); bool odd = strange.Contains(n.Num); if (odd) r = Math.Max(r, 3 * u); q.FillPath(Brush(odd ? Red : has ? Taken : later ? Hex(0x655B4E) : Knot), Shape(n, cx, cy, r)); if (n.Type != 0 && n.Type != 6 && r > 3.4f * u) q.FillPath(Brush(Ground), Shape(n, cx, cy, r * (has ? 0.62f : 0.7f))); if (n.Type != 0 && n.Type != 6 && r > 3.4f * u) q.FillPath(Brush(odd ? Red : has ? Taken : later ? Hex(0x655B4E) : Path), Shape(n, cx, cy, r * 0.46f));
                 }
             }
         }
@@ -168,7 +205,7 @@ namespace BuildGuide
         /// <summary>1, 2, 3: the same numbers as in the list below the map.</summary>
         void Number(int i, float x, float y, float r, Stop c)
         {
-            if (!map.Contains(x, y) && view != RectangleF.Empty) return; Color f = c.Step.Take.Out ? Orange : i == 0 ? Color.White : Hex(0xC9BFB0); if (view != RectangleF.Empty && i == 0) Dot(Color.FromArgb(70, Color.White), x - r - 4 * u, y - r - 4 * u, 2 * r + 8 * u); Dot(f, x - r, y - r, 2 * r); float s = Math.Min(17, r / u * 1.25f); PutMid((i + 1).ToString(), s, true, Surface, x, y - s * 0.68f * u);
+            bool list = view != map; if (!list && !map.Contains(x, y)) return; Color f = c.Step.Take.Out ? Orange : i == 0 ? Color.White : Hex(0xC9BFB0); if (!list && i == 0) Dot(Color.FromArgb(70, Color.White), x - r - 4 * u, y - r - 4 * u, 2 * r + 8 * u); Dot(f, x - r, y - r, 2 * r); float s = Math.Min(17, r / u * 1.25f); PutMid((i + 1).ToString(), s, true, Surface, x, y - s * 0.68f * u);
         }
         void Cross(Game.Node n) { PointF p = On(n); float r = Math.Max(Radius(n), 5 * u); if (!map.Contains(p)) return; Mix(p.X); Mix(p.Y); if (!paint) return; using (Pen o = new Pen(Orange, 2 * u)) { g.DrawEllipse(o, p.X - r, p.Y - r, 2 * r, 2 * r); g.DrawLine(o, p.X - r * 0.7f, p.Y + r * 0.7f, p.X + r * 0.7f, p.Y - r * 0.7f); } }
         void Halo(Game.Node n, Color c) { PointF p = On(n); float r = Radius(n) + 6 * u; if (Next0(n)) r += 8 * u; if (!map.Contains(p)) return; Mix(p.X); Mix(p.Y); if (paint) using (Pen o = new Pen(c, 2 * u)) g.DrawEllipse(o, p.X - r, p.Y - r, 2 * r, 2 * r); }

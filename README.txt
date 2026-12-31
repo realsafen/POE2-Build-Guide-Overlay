@@ -40,6 +40,7 @@ WHAT IT LEARNS BY ITSELF
   It looks at one picture for each key you press (these keys, Esc, or Ctrl, Alt and Shift
   while the window is open) and throws it away. GGG doesn't allow more. So what you change
   with the mouse is seen when you close the window.
+* Points that aren't in the build are red on the Tree page, with a safe order to swap them.
 * The Tree page comes up by itself with the game's passive tree while you have points to
   spend. Settings has a switch for it, and one for the tips about areas and quest items.
 * Settings, "What I see" shows how fresh all that is, and what you can do.

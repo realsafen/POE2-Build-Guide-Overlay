@@ -21,6 +21,7 @@ All versions stand under [Releases](../../releases).
 
 - It says what is wrong or missing: an empty support socket, a support that belongs somewhere else, a gem that can go up a level, a slot you left empty.
 - For each skill it names the uncut gem that makes it (Skill Gem or Spirit Gem, and its level), and for each support the level of the uncut support gem.
+- It names points that aren’t in your build, marks them red and says in which order to swap them.
 - It opens its Tree page together with the game's passive tree, as long as you have points to spend.
 - It tells you what to do with a quest item (right-click it, or who wants it) and what not to miss in the area you are in.
 - It names a loot filter that fits, with its link.

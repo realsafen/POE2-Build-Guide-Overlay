@@ -89,7 +89,7 @@ namespace BuildGuide
             foreach (Build b in builds)
             {
                 Console.WriteLine("== " + b.Id); if (steps) { foreach (Step s in Plan.Steps(b)) Console.WriteLine(s.Order + " | " + s.Level + " | " + s.Id + " | " + s.Do + " | " + s.Why + " | " + string.Join(" / ", s.How.ToArray())); continue; } if (book) { Book(b); continue; }
-                Whole(b); if (show) continue; Restarts(b); NeverTicks(b); Jumps(b); OtherOrder(b); Late(b); Skipped(b); Respec(b); if (b.Id == "monk") Monk(b); Hand(b); Undos(b); Wrong(b); Import(b); Numbers(b); Merges(b); Talks(b); Sees(b); Weak(b); Strange(b); Small(b); Missed(b); Islands(b); NoAnswer(b); Bonuses(b); Bag(b); Cuts(b); Behind(b); Skills(b); Who(b); Places(b); Files(b); for (int i = 0; i < 12; i++) NoClicks(b, i); for (int i = 0; i < 25; i++) Random_(b, i);
+                Whole(b); if (show) continue; Restarts(b); NeverTicks(b); Jumps(b); OtherOrder(b); Late(b); Skipped(b); Respec(b); if (b.Id == "monk") Monk(b); Hand(b); Undos(b); Wrong(b); Import(b); Numbers(b); Merges(b); Talks(b); Sees(b); Weak(b); Strange(b); Small(b); Missed(b); Islands(b); NoAnswer(b); Strangers(b); Spirit(b); ThatsRight(b); Bonuses(b); Bag(b); Cuts(b); Behind(b); Skills(b); Who(b); Places(b); Files(b); for (int i = 0; i < 12; i++) NoClicks(b, i); for (int i = 0; i < 25; i++) Random_(b, i);
             }
             Console.WriteLine(good + " checks right, " + bad + " wrong, " + calls + " calls, slowest " + slowest.ToString("0.0") + " ms (" + slow + "), over 5 ms: " + over); return bad == 0 ? 0 : 1;
         }
@@ -280,7 +280,7 @@ namespace BuildGuide
         {
             where = b.Id + ", never ticks"; Sim g = new Sim(b, 1); g.Start(); g.Go("G1_1"); Check(g.G.Current != null && g.G.Current.Id == "buy-start", "first of all he buys: " + (g.G.Current == null ? "-" : g.G.Current.Do)); int stuck = 0; string last = ""; foreach (string s in Way.Split(' ')) if (s[0] == '+') for (int i = int.Parse(s.Substring(1)); i > 0; i--)
                     {
-                        g.Up(); g.Points(); Step c = g.G.Current; if (c == null) continue; if (c.Id == last) stuck++; else stuck = 0; last = c.Id; Check(c.Id != "buy-start", "not what comes before the start"); if (c.Wear != null || c.Gem != null || c.Kind == Kind.Change || c.Kind == Kind.Buy) foreach (Step x in g.G.Steps) if ((x.Wear != null || x.Gem != null || x.Kind == Kind.Change) && g.G.StateOf(x) == State.Now && x.Level > c.Level) { Check(false, "the newest first: " + c.Id + " before " + x.Id); break; } Check(stuck < 11, "stuck at level " + g.Me.Level + ": " + c.Do);
+                        g.Up(); g.Points(); Step c = g.G.Current; if (c == null) continue; if (c.Id == last) stuck++; else stuck = 0; last = c.Id; Check(c.Id != "buy-start", "not what comes before the start"); if (c.Id != "gem:herald-of-ice" && (c.Wear != null || c.Gem != null || c.Kind == Kind.Change || c.Kind == Kind.Buy)) foreach (Step x in g.G.Steps) if ((x.Wear != null || x.Gem != null || x.Kind == Kind.Change) && g.G.StateOf(x) == State.Now && x.Level > c.Level) { Check(false, "the newest first: " + c.Id + " before " + x.Id); break; } Check(stuck < 11, "stuck at level " + g.Me.Level + ": " + c.Do);
                     }
                 else if (s == "R") g.Reward(); else g.Go(s);
         }
@@ -316,6 +316,68 @@ namespace BuildGuide
             foreach (Step s in g.G.Steps) if (s.Kind == Kind.Refund && g.G.StateOf(s) == State.Now) { string key = Sim.Key(s); Check(g.Me.Points.ContainsKey(key) || g.G.Steps.Exists(delegate(Step x) { Mark m; return x.Kind == Kind.Point && Sim.Key(x) == key && g.Me.Marks.TryGetValue(x.Id, out m) && !m.Skipped; }), "gives back only what he has, or says he has: " + s.Id); } if (log == "none") Check(!g.G.Next(400).Exists(delegate(Step s) { return s.Take != null && s.Take.Trial > 0 && s.Level < level; }), "points of trials nobody can check aren't next");
         }
         static void Twice(Sim g) { HashSet<string> seen = new HashSet<string>(); foreach (Popup p in g.Pops) Check(seen.Add(p.Id), "twice: " + p.Id); }
+
+        // ---- wrong points, Spirit, "that's right" ----
+        /// <summary>His points in build order up to `right`, and `wrong` ones the build doesn't have, taken at random but always hanging on what he has.</summary>
+        static Sim Astray(Build b, int level, int right, int wrong, Random r, bool whole = true)
+        {
+            Sim g = Played(b, level); Dictionary<string, DateTime> had = g.Me.Points; List<KeyValuePair<string, DateTime>> l = new List<KeyValuePair<string, DateTime>>(); HashSet<string> build = new HashSet<string>(); foreach (Take t in b.Points) build.Add(Game.NodeOf(t.Node).Id); foreach (KeyValuePair<string, DateTime> p in had) if (Game.NodeOf(p.Key).Asc.Length == 0) l.Add(p);
+            int start = Game.ClassOf(b.Class).Start; HashSet<int> have = new HashSet<int>(); have.Add(start); g.Me.Points = new Dictionary<string, DateTime>(); Func<Game.Node, bool> hangs = delegate(Game.Node n) { foreach (int x in n.Needs) if (!have.Contains(x)) return false; return n.Links.Exists(delegate(Game.Node x) { return have.Contains(x.Num); }); };
+            bool more = true; while (more && right > 0) { more = false; foreach (KeyValuePair<string, DateTime> p in l) { Game.Node n = Game.NodeOf(p.Key); if (right == 0 || have.Contains(n.Num) || !hangs(n)) continue; have.Add(n.Num); g.Me.Points[p.Key] = p.Value; right--; more = true; } }
+            // the wrong ones; sometimes points of the build that hang on them only
+            for (int i = 0; i < wrong; i++) { List<Game.Node> could = new List<Game.Node>(); foreach (Game.Node n in Game.Nodes) if (!have.Contains(n.Num) && n.Asc.Length == 0 && !n.Quest && !n.Free && n.Type != 5 && !build.Contains(n.Id) && !n.Id.StartsWith("oracle_") && !n.Id.StartsWith("voices_") && hangs(n)) could.Add(n); if (could.Count == 0) break; Game.Node x = could[r.Next(could.Count)]; have.Add(x.Num); g.Me.Points[x.Id] = g.Clock; }
+            if (r.Next(2) == 0) foreach (KeyValuePair<string, DateTime> p in l) { Game.Node n = Game.NodeOf(p.Key); if (!have.Contains(n.Num) && hangs(n) && r.Next(3) == 0) { have.Add(n.Num); g.Me.Points[p.Key] = p.Value; } }
+            g.Me.Refunds.Clear(); g.Me.PointsAt = g.Clock; g.Me.PointsFrom = Sources.Pob; g.Me.PointsWhole = whole; g.Me.QuestPoints = Math.Max(0, g.Me.Points.Count - (level - 1)); g.Me.SetPoints = 0; g.Start(); g.G.Agree(false); return g;
+        }
+        static bool Hangs(Sim g, Dictionary<string, DateTime> points)
+        {
+            HashSet<int> all = new HashSet<int>(), seen = new HashSet<int>(); foreach (string id in points.Keys) all.Add(Game.NodeOf(id).Num); Stack<Game.Node> todo = new Stack<Game.Node>(); todo.Push(Game.NodeOf(Game.ClassOf(g.B.Class).Start)); while (todo.Count > 0) foreach (Game.Node n in todo.Pop().Links) if (all.Contains(n.Num) && seen.Add(n.Num)) todo.Push(n);
+            foreach (int n in all) foreach (int x in Game.NodeOf(n).Needs) if (!all.Contains(x)) return false; return seen.Count == all.Count;
+        }
+        static void Strangers(Build b)
+        {
+            where = b.Id + ", wrong points"; int big = Big(b), most = 0, swapped = 0; Sim g = Played(b, 40); g.Start(); g.G.Agree(true); Check(g.G.Swap.Wrong.Count == 0 && g.G.Swap.Moves.Count == 0 && !g.G.Warnings().Exists(delegate(Warning w) { return w.Id == "wrong points"; }), "the build's own points are never wrong"); Stopwatch time = new Stopwatch();
+            for (int seed = 0; seed < 60; seed++)
+            {
+                Random r = new Random(seed); int level = r.Next(10, big - 5), right = r.Next(0, level), wrong = r.Next(1, 40); where = b.Id + ", wrong points " + seed; g = Astray(b, level, right, wrong, r); HashSet<string> build = new HashSet<string>(); foreach (Take t in b.Points) build.Add(Game.NodeOf(t.Node).Id);
+                Dictionary<string, DateTime> p = new Dictionary<string, DateTime>(g.Me.Points); int odd = 0; foreach (string id in p.Keys) if (!build.Contains(id)) odd++; Check(Hangs(g, p), "the test itself"); g.G.PointsToSpend.ToString(); time.Restart(); Swaps s = g.G.Swap; most = Math.Max(most, (int)time.ElapsedMilliseconds); if (odd == 0) continue; Check(s.Wrong.Count == odd && s.Known && !s.Wait, "names them all: " + s.Wrong.Count + " of " + odd); int back = 0, count = p.Count, free = Math.Max(0, g.G.PointsToSpend);
+                foreach (Move m in s.Moves) { if (m.Out) { back++; free++; Check(p.Remove(m.Node.Id), "gives back what he has: " + m.Node.Id); } else { if (m.Entry.Set == 0) free--; Check(!p.ContainsKey(m.Node.Id) && build.Contains(m.Node.Id), "takes a new one of the build"); p[m.Node.Id] = g.Clock; } Check(Hangs(g, p), "the tree never falls apart: " + (m.Out ? "without " : "with ") + m.Node.Id); Check(free >= 0, "never more points than he has"); }
+                Check(back == s.Back && back >= odd, "number of refunds: " + s.Back + ", wrong " + odd); foreach (string id in p.Keys) Check(build.Contains(id), "none is left: " + id); swapped += back; Warning x = g.G.Warnings().Find(delegate(Warning w) { return w.Id == "wrong points"; }); if (g.G.Warnings().Count < 5) Check(x != null && x.Tab == "Tree", "the first page says it");
+                // now for real: always the first move, and the guide looks again after each
+                int n = 0; for (; n < 400 && g.G.Swap.Moves.Count > 0; n++) { Move m = g.G.Swap.Moves[0]; g.Point(m.Node.Id, !m.Out); Check(Hangs(g, g.Me.Points), "live: the tree never falls apart"); } Check(n < 400 && g.G.Swap.Wrong.Count == 0, "live: it ends, " + n + " moves for " + s.Moves.Count + ", still wrong " + g.G.Swap.Wrong.Count); Check(!Begun(g), "live: that isn't the big change");
+            }
+            if (b.Id == "gloomswarm") Console.WriteLine("  wrong points: 60 trees put right with " + swapped + " refunds, slowest order " + most + " ms");
+            where = b.Id + ", wrong points close to the change"; g = Astray(b, big - 5, 35, 34, new Random(1)); Swaps near = g.G.Swap; Check(near.Wait && near.Back >= 34 && near.Moves.Count > 0, "better wait, but the order is there"); Warning y = g.G.Warnings().Find(delegate(Warning w) { return w.Id == "wrong points"; }); Check(y != null && y.Why.StartsWith("Better wait: at level " + big), "says so: " + (y == null ? "none" : y.Why)); if (b.Id == "gloomswarm" && y != null) Console.WriteLine("  " + y.Text + " (" + y.Why + ")");
+            g = Astray(b, big - 6, 35, 34, new Random(1)); Check(!g.G.Swap.Wait, "six levels before: worth it"); g = Astray(b, big, 35, 34, new Random(1)); Check(g.G.Swap.Wait && g.G.Swap.Moves.Count == 0, "at the change itself: together with it"); g = Astray(b, 40, 20, 10, new Random(1), false); Check(!g.G.Swap.Known && g.G.Swap.Wrong.Count == 10 && g.G.Swap.Moves.Count == 0, "half of the tree known: names them, but no order");
+        }
+        static bool Begun(Sim g) { return g.Me.Level < Big(g.B) && g.G.BuildLevel >= Big(g.B); }
+        /// <summary>Herald of Ice needs 30 Spirit, and the first ones come from the King in the Mists.</summary>
+        static void Spirit(Build b)
+        {
+            where = b.Id + ", Spirit"; const string Herald = "gem:herald-of-ice"; Sim g = new Sim(b, 1); g.Start(); g.Go("G1_1"); while (g.Me.Level < 11) { g.Up(); g.Points(); } Step h = g.G.StepOf(Herald); Check(g.G.StateOf(h) == State.Later && !g.G.Now(400).Exists(delegate(Step x) { return x.Id == Herald; }) && g.G.Next(400).Contains(h), "level 11, no Spirit: it waits"); Check(g.G.WaitsFor(h) != null && g.G.WaitsFor(h).Id == "q2", "for the King in the Mists"); Check(g.G.SpiritFor(h) == "kill the King in the Mists in Freythorn, for 30 Spirit", "where to get it: " + g.G.SpiritFor(h)); Check(!g.Pops.Exists(delegate(Popup p) { return Text(p).Contains("Add Herald"); }), "no pop-up yet"); Check(g.G.Now(400).Exists(delegate(Step x) { return x.Id == "q2"; }), "the king comes first");
+            Check(g.G.Next(400).FindIndex(delegate(Step x) { return x.Id == Herald; }) < 3, "it is among the first under Next"); g.Restart(); h = g.G.StepOf(Herald); Check(g.G.StateOf(h) == State.Later, "after a restart too"); g.Up(3); Check(g.G.StateOf(h) == State.Later, "three levels later, still never been there"); g.Go("G1_12"); g.Pops.Clear(); g.Tick(g.G.StepOf("q2")); Check(g.G.StateOf(h) == State.Now, "done: now it can be added"); Check(g.Pops.FindAll(delegate(Popup p) { return Text(p).Contains("Add Herald"); }).Count == 1, "one pop-up says it: " + Titles(g)); g.G.Undo(); Check(g.G.StateOf(h) == State.Later, "undo: it waits again");
+            g = new Sim(b, 1); g.Start(); while (g.Me.Level < 11) { g.Up(); g.Points(); } h = g.G.StepOf(Herald); g.Me.Stats["spirit"] = new Known(30, g.Clock, Sources.Screen); g.G.Refresh(); Check(g.G.StateOf(h) == State.Now, "the sheet shows 30 Spirit: no need to wait"); g.Me.Stats["spirit"] = new Known(0, g.Clock, Sources.Screen); g.G.Refresh(); Check(g.G.StateOf(h) == State.Later, "the sheet shows 0"); g.Wait(5); g.Tick(g.G.StepOf("q2")); Check(g.G.StateOf(h) == State.Now, "the king is newer than the sheet"); g.Wait(5); g.Me.Stats["spirit"] = new Known(0, g.Clock, Sources.Screen); g.G.Refresh(); Check(g.G.StateOf(h) == State.Later && g.G.SpiritFor(h).Length > 0, "the sheet is newer and still 0: " + g.G.SpiritFor(h));
+            // the auras of the new build, without the quests in act 3 and 5
+            g = AtChange(b, true); foreach (string id in new string[] { "q14", "q24" }) { g.G.Reopen(g.G.StepOf(id)); g.G.Skip(g.G.StepOf(id)); } int dry = 0; g.Me.Stats["spirit"] = new Known(30, g.Clock, Sources.Screen); g.G.Refresh(); g.Points(12); foreach (Step s in g.G.Steps) if (s.Gem != null && s.Level == Big(b) && g.G.SpiritFor(s).Length > 0) dry++; if (Begin(g)) Check(dry > 0, "30 Spirit are too little for the new auras"); g.Me.Stats["spirit"] = new Known(200, g.Clock, Sources.Screen); g.G.Refresh(); foreach (Step s in g.G.Steps) Check(g.G.SpiritFor(s).Length == 0, "200 are enough: " + s.Id);
+        }
+        static bool Begin(Sim g) { return g.G.BuildLevel >= Big(g.B); }
+        /// <summary>"That's right" never ticks what was seen to be otherwise, before or after the click.</summary>
+        static void ThatsRight(Build b)
+        {
+            foreach (int level in new int[] { 30, 45, Big(b) - 5 }) foreach (bool before in new bool[] { true, false })
+                {
+                    where = b.Id + ", that's right at " + level + (before ? ", seen before" : ", seen after"); Sim g = Astray(b, level, 25, 20, new Random(level)); g.Me.Shown.Add("late:" + b.Id); g.Me.Agreed = false; g.Restart(); Action look = delegate
+                    {
+                        Seen s = new Seen(); s.Window = "inventory"; s.Empty.Add("Helmet"); s.Empty.Add("Belt"); s.Empty.Add("Ring 1"); s.Bases["Weapon"] = "Wooden Club"; s.Bases["Boots"] = "Rough Greaves"; s.Bases["Gloves"] = "Stocky Mitts"; GearCheck.Merge(g.Me, s, b, g.Clock); GemHave x = new GemHave(); x.Name = "Shield Charge"; x.Level = 5; x.Whole = true; x.From = Sources.Screen; x.At = g.Clock; Seen k = new Seen(); k.Window = "skills"; k.Gems.Add(x); GemCheck.Merge(g.Me, k, g.Clock); g.Me.Stats["spirit"] = new Known(0, g.Clock, Sources.Screen); g.G.Refresh();
+                    };
+                    Check(g.G.Late != null, "it asks"); if (before) look(); else g.Wait(1); int promised = g.G.Late.Steps; g.G.Agree(true); g.Wait(30); if (!before) look(); int open = 0, ticked = 0; foreach (Step s in g.G.Steps)
+                    {
+                        if (s.Level > level) continue; Mark m; bool mine = g.Me.Marks.TryGetValue(s.Id, out m) && !m.Skipped && m.From == Sources.You; if (mine) ticked++; bool wrong = s.Gem != null || s.Wear != null && Array.IndexOf(new string[] { "Helmet", "Belt", "Weapon", "Boots", "Gloves" }, s.Wear.Slot) >= 0 && g.G.StateOf(s) != State.Replaced; if (!wrong) continue; State t = g.G.StateOf(s); Check(!mine || t == State.Replaced, "seen to be wrong, so not ticked: " + s.Id + " " + t); if (t != State.Done && t != State.Replaced) open++;
+                    }
+                    Check(open > 3, "they stay on the list: " + open); if (before) Check(g.G.StateOf(g.G.StepOf("q2")) != State.Done, "0 Spirit: the King in the Mists isn't dead"); if (before && b.Id == "gloomswarm") Console.WriteLine("  that's right at " + level + ": would tick " + promised + ", ticked " + ticked + ", left open " + open); GearReport helmet = GearCheck.All(g.G).Find(delegate(GearReport r) { return r.Slot == "Helmet"; }); Check(helmet.State != GearState.Right, "an empty place isn't done: " + helmet.State);
+                    Step one = g.G.Steps.Find(delegate(Step s) { return s.Wear != null && s.Wear.Slot == "Helmet" && g.G.StateOf(s) == State.Now; }); if (one != null) { g.Tick(one); g.G.Refresh(); Check(g.G.StateOf(one) == State.Done, "what he ticks himself afterwards stays"); g.G.Undo(); } Twice(g);
+                }
+        }
 
         /// <summary>The overlay starts with a character that is already further. With the whole log, with the last part of it, and with nothing.</summary>
         static void Late(Build b)
