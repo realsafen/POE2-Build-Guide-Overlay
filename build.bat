@@ -14,6 +14,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$here = (Get-Location).P
 if errorlevel 1 echo The builds could not be packed again. The program gets them as they were.
 set RES=/resource:src\icon.ico,icon.ico
 for %%f in (data\*.gz) do set RES=!RES! /resource:%%f,%%~nxf
+if exist data\art.bin set RES=!RES! /resource:data\art.bin,art.bin
 "%CSC%" /nologo /codepage:65001 /unsafe /optimize+ /target:winexe /out:"Build Guide.exe" /win32icon:src\icon.ico %RES% /reference:System.dll,System.Core.dll,System.Xml.dll,System.Drawing.dll,System.Windows.Forms.dll src\*.cs
 if errorlevel 1 (echo Something went wrong. The lines above say what.) else (echo Done: "Build Guide.exe")
 pause

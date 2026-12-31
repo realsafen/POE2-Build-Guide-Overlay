@@ -12,7 +12,8 @@ namespace BuildGuide
     /// </summary>
     sealed partial class Overlay
     {
-        const float MapTall = 316, Near0 = 0.17f; static readonly Color Ground = Hex(0x0C0A08), Path = Hex(0x393128), Knot = Hex(0x4B4136), Taken = Hex(0xBB9049), Ahead = Hex(0x8C8171);
+        const float MapTall = 316, Near0 = 0.17f; static Color Ground, Path, Knot, Taken, Ahead;
+        public static void TreeColours() { Ground = Blend(Surface, Color.Black, 0.45f); Path = Blend(Surface, Color.White, 0.17f); Knot = Blend(Surface, Color.White, 0.25f); Taken = Blend(Hex(0xE0A83C), Gold, 0.35f); Ahead = Blend(Surface, Color.White, 0.52f); }
         PointF eye; float zoom = Near0; bool follow = true, fitted = true; PointF eyeAt; Game.Node picked, over;      // eye: what is in the middle, in the game's units. zoom: units per pixel at size 1. follow: stay with the next point. fitted: so far away that the next three are in the picture, until he zooms
         sealed class Stop { public Step Step; public Game.Node Node; public bool Can; }
         readonly List<Stop> coming = new List<Stop>(); readonly HashSet<int> have = new HashSet<int>(), ahead = new HashSet<int>(), strange = new HashSet<int>(); Swaps swap = new Swaps(); long treeSum; RectangleF map;      // strange: points he has that the build doesn’t, in red
@@ -146,7 +147,7 @@ namespace BuildGuide
 
         void Map()
         {
-            Mix((long)(eye.X * 4)); Mix((long)(eye.Y * 4)); Mix(zoom); Mix(treeSum); Zone z = Add("map", map, delegate { Game.Node n = Under(mouse); picked = n; Redraw(); }); z.Tip = "follow"; z.Drag = Shift; z.Wheel = Zoom;
+            Mix((long)(eye.X * 4)); Mix((long)(eye.Y * 4)); Mix(zoom); Mix(treeSum); Zone z = Add("map", map, delegate { Game.Node n = Under(mouse); picked = n; Redraw(); }); z.Tip = "follow"; z.Info = Node0; z.Drag = Shift; z.Wheel = Zoom;
             if (paint)
             {
                 Ground0(); GraphicsState s = g.Save(); g.SetClip(map); g.FillRectangle(Brush(Ground), map); g.InterpolationMode = InterpolationMode.NearestNeighbor; g.PixelOffsetMode = PixelOffsetMode.Half;
@@ -222,6 +223,12 @@ namespace BuildGuide
             for (int i = 0; i < Math.Min(3, coming.Count); i++) if (coming[i].Step.Take.Out) { if (i == 0 || coming[i - 1].Node != coming[i].Node) Label0(coming[i].Node, "Refund", 13, true, Orange, used); } else if (i == 0) Label0(coming[i].Node, Name0(coming[i]), 14.5f, true, Ink, used); else if (zoom > 0.1f) Label0(coming[i].Node, Name0(coming[i]), 13, false, Ink2, used);
             for (int i = 3; i < coming.Count && zoom > 0.1f; i++) if (coming[i].Step.Take.Out) Label0(coming[i].Node, "Refund", 13, false, Orange, used);
             foreach (KeyValuePair<Game.Node, string> t in swap.Turns) Halo(t.Key, Orange); if (picked != null) Halo(picked, Ink); if (over != null && over != picked) { Halo(over, Ink2); used.Clear(); Label0(over, over.NameFor(guide.Build.Class), 14, true, Ink, used); } view = RectangleF.Empty;
+        }
+        /// <summary>The point under the mouse: what it gives, and what the build says about it.</summary>
+        Info Node0()
+        {
+            Game.Node n = over; if (n == null) return null; Info i = new Info(n.NameFor(guide.Build.Class).Replace('\'', '’'), n.StatsFor(guide.Build.Class)); PointF p = On(n); float r = Radius(n) + 6 * u; i.At = new RectangleF(p.X - r, p.Y - r, 2 * r, 2 * r); int next = coming.FindIndex(delegate(Stop c) { return c.Node == n; });
+            if (strange.Contains(n.Num)) { i.Foot = "Not in this build"; i.Tone = Tone.Warning; } else if (next >= 0) { i.Foot = coming[next].Step.Take.Out ? "Give it back" : next == 0 ? "Your next point" : "Coming soon"; i.Tone = Tone.Step; } else if (have.Contains(n.Num)) { i.Foot = "You have it"; i.Tone = Tone.Good; } else if (ahead.Contains(n.Num)) i.Foot = "Later in this build"; return i;
         }
         string Name0(Stop c) { return c.Step.Take.Pick.Length > 0 ? c.Step.Take.Pick : c.Node.NameFor(guide.Build.Class); }
         /// <summary>1, 2, 3: the same numbers as in the list below the map.</summary>

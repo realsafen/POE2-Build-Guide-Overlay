@@ -12,6 +12,7 @@
 | file | writing the points for the game's own tree |
 | fetch | looking for build files in Downloads |
 | options | reading the keys from the game's settings |
+| art | the game's own pictures of skills and items; the program's own signs take their place |
 | builds | build fixes without an update |
 
 - It can only turn a part off that a player has on. It can't turn anything on that a player switched off.

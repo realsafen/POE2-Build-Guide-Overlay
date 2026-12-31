@@ -6,7 +6,7 @@ Not the green "Code" button: that only gives the source code, without the progra
 
 A small overlay for Path of Exile 2 on Windows. It shows the next step of your build while you level: point, gem, item, rune or quest. It moves on by itself, so you tick almost nothing.
 
-![The tabs Now and Tree](docs/overlay.png)
+![The tabs Now, Gear and Gems](docs/overlay.png)
 
 ## Start
 

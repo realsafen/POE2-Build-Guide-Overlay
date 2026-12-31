@@ -13,14 +13,20 @@ namespace BuildGuide
     /// </summary>
     sealed partial class Overlay : Glass
     {
-        const float SmallWide = 330, AskWide = 456, BigWide = 540, Pad = 15;
+        const float SmallWide = 344, AskWide = 456, BigWide = 540, Pad = 15;
         static readonly string[] Tabs = { "Now", "Tree", "Gear", "Gems", "Settings" };
         readonly Stopwatch clock = Stopwatch.StartNew(); readonly Timer later = new Timer(); string said; Tone saidTone; double saidUntil; float sizeAt; Size boundsAt;
 
-        public Overlay(IHost host) : base(host, "Build Guide") { later.Tick += delegate { later.Stop(); Redraw(); }; settle.Interval = 700; settle.Tick += delegate { settle.Stop(); set.Size = wanted; wanted = 0; host.SettingsChanged(); Redraw(); }; }
+        public Overlay(IHost host) : base(host, "Build Guide") { Wear(set.Theme); tips = new TipWindow(host); IntPtr made = tips.Handle; wait.Interval = 250; wait.Tick += delegate { wait.Stop(); Zone z = Fixed || !Up || Pulling ? null : At(PointToClient(Native.Mouse())); Info i = z == null || z.Info == null || z.Name != hover ? null : z.Info(); if (i != null) tips.Show(i, RectangleToScreen(Rectangle.Round(i.At.IsEmpty ? z.At : i.At))); }; later.Tick += delegate { later.Stop(); Redraw(); }; settle.Interval = 700; settle.Tick += delegate { settle.Stop(); set.Size = wanted; wanted = 0; host.SettingsChanged(); Redraw(); }; }
 
+        // ---- what comes up beside the mouse -----------------------------------------------------------------------
+        readonly TipWindow tips; public TipWindow Tips { get { return tips; } } readonly Timer wait = new Timer(); string waitsFor = "";
+        /// <summary>The mouse is on something else: what stood there goes, and after a moment what belongs to the new thing comes.</summary>
+        void Hovering() { string on = hover == "map" && over != null ? "map " + over.Num : hover; if (on == waitsFor) return; waitsFor = on; tips.Away(); wait.Stop(); if (hover.Trim().Length > 0 && !Fixed) wait.Start(); }
+        /// <summary>Says something about a part of the page when the mouse stays on it. When a click does something there too, what: comes with it.</summary>
+        void Tell(string name, float x, float y, float w, float h, Func<Info> what) { if (!Fixed) Add(name, new RectangleF(x, y, w, h), null).Info = what; }
         /// <summary>On screen or not. Never takes the keyboard.</summary>
-        public void Appear(bool on) { Up = on; held = false; hover = ""; if (on) { Forget(); ApplyLock(); } Native.ShowQuietly(Handle, on); }
+        public void Appear(bool on) { Up = on; held = false; hover = ""; Hovering(); if (on) { Forget(); ApplyLock(); } Native.ShowQuietly(Handle, on); }
         /// <summary>Set.Locked changed. Locked means that every click goes to the game.</summary>
         public void ApplyLock()
         {
@@ -31,14 +37,14 @@ namespace BuildGuide
         /// <summary>key: the key for it is held. Counts only with the mouse on the overlay, so a fight next to it is never disturbed. A click that has begun is finished first.</summary>
         public void Hold(bool key)
         {
-            bool on = key && set.Locked && Up && Bounds.Contains(Native.Mouse()); if (on == held || held && Capture) return; held = on; hover = ""; Redraw(); if (!on) return; mouse = PointToClient(Native.Mouse()); Zone z = At(mouse); hover = z == null ? " " : z.Name; Redraw();
+            bool on = key && set.Locked && Up && Bounds.Contains(Native.Mouse()); if (on == held || held && Capture) return; held = on; hover = ""; Redraw(); if (!on) return; mouse = PointToClient(Native.Mouse()); Zone z = At(mouse); hover = z == null ? " " : z.Name; Redraw(); Hovering();
         }
         /// <summary>One short line in the overlay: "Copied. Paste it on the trade site."</summary>
         public void Say(string text, Tone tone, double seconds) { said = text; saidTone = tone; saidUntil = clock.Elapsed.TotalSeconds + seconds; Redraw(); }
         /// <summary>Something changed. Cheap to call often: nothing is painted when the picture would be the same.</summary>
         public void Redraw()
         {
-            if (!Up) return; Draw(); if (Fixed != through) { through = Fixed; Native.SetClickThrough(Handle, through); }
+            if (!Up) return; Wear(set.Theme); Draw(); if (Fixed) { if (hover == "") Hovering(); } if (Fixed != through) { through = Fixed; Native.SetClickThrough(Handle, through); }
             double left = saidUntil - clock.Elapsed.TotalSeconds; later.Stop(); if (said != null && left <= 0) said = null; later.Interval = said != null ? (int)(left * 1000) + 20 : live ? 1000 : 20000; later.Start();      // the slow look keeps "5 minutes ago" right
         }
         public void KeepOnTop() { Native.KeepOnTop(Handle); }
@@ -56,14 +62,14 @@ namespace BuildGuide
             int x = s.X + (int)(s.Width * 0.015), y = s.Y + (int)(s.Height * 0.47); if (Full) { x = Math.Max(x, Math.Min(x + (int)(s.Height * 0.26), s.X + s.Width / 2 - (int)(s.Height * 0.065) - w)); y = Math.Min(y, s.Y + (int)(s.Height * 0.88) - tall); } return Inside(s, x, y, w, tall);
         }
         protected override void Dropped() { Point c = new Point(Left + Width / 2, Top + Height / 2); Rectangle s = Screen.FromPoint(c).Bounds; Point p = Inside(s, Left, Top, Width, Room(s, Height)); set.X = p.X; set.Y = p.Y; host.SettingsChanged(); Redraw(); }
-        protected override void Look() { Redraw(); }
+        protected override void Look() { Redraw(); Hovering(); }
         void Stretch(Point way, bool end)
         {
             if (boundsAt.IsEmpty) { boundsAt = Size; sizeAt = set.Size; if (set.X == int.MinValue) { set.X = Left; set.Y = Top; } } double w = boundsAt.Width, h = boundsAt.Height;
             set.Size = (float)Math.Round(Settings.Between((float)(sizeAt * ((w + way.X) * w + (h + way.Y) * h) / (w * w + h * h)), 0.7f, 2f), 2); if (end) { boundsAt = Size.Empty; host.SettingsChanged(); } Redraw();
         }
         void Grow(bool big) { Own(); set.Big = big; hover = ""; host.SettingsChanged(); Redraw(); }
-        void Open(string tab) { Own(); set.Tab = tab; set.Big = true; hover = ""; slot = ""; follow = fitted = true; picked = null; host.SettingsChanged(); Redraw(); }
+        void Open(string tab) { Own(); tips.Away(); set.Tab = tab; set.Big = true; hover = ""; slot = ""; follow = fitted = true; picked = null; host.SettingsChanged(); Redraw(); }
 
         // ---- a page that comes by itself ------------------------------------------------------------------------
         string visit, slotWas = "", rollWas = ""; float scrollWas, zoomWas; PointF eyeWas; bool followWas, fittedWas; Game.Node pickedWas;      // visit: the page that is up by itself, or null. The settings only ever hold what he chose, so nothing of this is saved
@@ -172,22 +178,52 @@ namespace BuildGuide
             float w = Broad * u, s = 16 * u; Zone z = Add("grip", new RectangleF(w - s, h - s, s, s), null); z.Drag = Stretch; Mix(hover == "grip" ? 1 : 2); if (!paint) return;
             using (Pen p = new Pen(hover == "grip" ? Ink : Ink3, 1.3f * u)) { p.StartCap = p.EndCap = LineCap.Round; g.DrawLine(p, w - 4 * u, h - 10 * u, w - 10 * u, h - 4 * u); g.DrawLine(p, w - 4 * u, h - 5.5f * u, w - 5.5f * u, h - 4 * u); }
         }
+        static readonly string[] TabSigns = { "now", "tree", "chest", "skill", "set" };
         float TabRow(float y)
         {
-            float x = Pad * u; foreach (string t in Tabs)
+            float x = (Pad - 5) * u, w = (Broad * u - 2 * x) / Tabs.Length, h = 48 * u; for (int i = 0; i < Tabs.Length; i++)
             {
-                string tab = t; bool on = Tab == t; float w = Measure(t, 15, true); Put(t, 15, true, on || hover == "tab " + t ? Ink : Ink3, x, y); if (on) Fill(Ink, x, y + 24 * u, w, 2 * u, 1 * u);
-                Add("tab " + t, new RectangleF(x - 9 * u, y - 4 * u, w + 18 * u, 32 * u), delegate { Open(tab); }); x += w + 24 * u;
+                string tab = Tabs[i]; bool on = Tab == tab, near = hover == "tab " + tab; float at = x + i * w; if (on || near) Fill(on ? Raised : Box, at + 2 * u, y, w - 4 * u, h, 9 * u); Color c = on || near ? Ink : Ink2;
+                Sign(TabSigns[i], c, at + w / 2 - 10 * u, y + 5 * u, 20 * u); PutMid(tab, 12.5f, on, c, at + w / 2, y + 26.5f * u); Add("tab " + tab, new RectangleF(at, y - 2 * u, w, h + 4 * u), delegate { Open(tab); });
             }
-            Rule(Pad * u, y + 26 * u, (Broad - 2 * Pad) * u); return y + 34 * u;
+            return y + h + 9 * u;
         }
+
+        // ---- a step as a picture --------------------------------------------------------------------------------
+        static readonly Color Violet = Hex(0xC9A4F5);      // quests
+        public static string PicOf(Step s) { return s.Gem != null ? Pics.Gem(s.Gem.Name) : s.Wear != null ? PicOf(s.Wear) : ""; }
+        static string PicOf(Wear w) { return Pics.Item(w.Name, w.Base); }
+        static string PicOf(Item i) { return i == null ? "" : Pics.Item(i.Rarity == "Unique" ? i.Name : "", i.Base); }
+        public static string SignOf(Step s) { return s.Gem != null || s.Id.StartsWith("gem", StringComparison.Ordinal) ? "skill" : s.Wear != null ? Pics.SlotSign(s.Wear.Slot) : s.Take != null ? "point" : s.Kind == Kind.Quest || s.Kind == Kind.Trial ? "quest" : "now"; }
+        public static Color InkOf(Step s) { return s.Take != null ? Gold : s.Kind == Kind.Quest || s.Kind == Kind.Trial ? Violet : Ink2; }
+        /// <summary>The picture of a step on its plate. With the mouse on it he reads more about it.</summary>
+        void Face(Step s, float x, float y, float size, float strong = 1) { Tile(PicOf(s), SignOf(s), InkOf(s), Rim, x, y, size, size, strong); Tell("face " + s.Id, x, y, size, size, delegate { return Facts(s); }); }
+        /// <summary>What there is to say about a step.</summary>
+        Info Facts(Step s)
+        {
+            if (s.Gem != null) return Facts(s.Gem.Name, GemCheck.CutOf(s.Gem, guide), guide.Can(s)); if (s.Wear != null) return Facts(s.Wear, null); Info i = new Info(s.Do, s.Why); if (s.Take != null) { Game.Node n = Plan.NodeOf(s.Take); if (n != null) foreach (string l in n.Stats) if (l != s.Why) i.Lines.Add(l); } else foreach (string h in s.How) i.Lines.Add(h); i.Sign = SignOf(s); return i;
+        }
+        /// <summary>A skill or a support: what it does, which uncut gem makes it, and whether he can use it.</summary>
+        Info Facts(string gem, Cut c, Use can)
+        {
+            Info i = new Info(gem.Replace('\'', '’')); if (c.Level > 0) i.Lines.Add("Level " + c.Level + " " + (c.Kind.IndexOf("Support", StringComparison.Ordinal) >= 0 ? "support" : c.Kind.IndexOf("Spirit", StringComparison.Ordinal) >= 0 ? "spirit" : "skill") + " gem"); string says = Pics.Says(gem); if (says.Length > 0) i.Lines.Add(says); if (c.Line.Length > 0) i.Lines.Add(c.Line + "."); i.Pic = Pics.Gem(gem); i.Sign = c.Kind.IndexOf("Support", StringComparison.Ordinal) >= 0 ? "sup" : "skill"; Foot(i, can); return i;
+        }
+        void Foot(Info i, Use c) { if (c == null) return; if (c.Yes) { i.Foot = "You can use it now"; i.Tone = Tone.Good; return; } List<string> l = new List<string>(); if (c.Level > 0) l.Add("level " + c.Level); l.AddRange(c.Lacks); if (l.Count > 0) { i.Foot = "Not yet: you need " + Plan.And(l); i.Tone = Tone.Warning; } else if (c.Unseen.Count > 0) i.Foot = "Asks for " + Plan.And(c.Unseen); }
+        /// <summary>An uncut gem: what "Level 4 Support" means.</summary>
+        Info AboutCut(Cut c) { Info i = new Info("Level " + c.Level + " " + c.Kind.Replace("Uncut ", ""), c.Line + "."); string k = c.Kind.IndexOf("Support", StringComparison.Ordinal) >= 0 ? "support" : c.Kind.IndexOf("Spirit", StringComparison.Ordinal) >= 0 ? "spirit" : "skill"; i.Pic = "cut:" + k; i.Sign = k == "support" ? "sup" : k; return i; }
+        /// <summary>"Level 12 Skill" with the picture of the uncut gem, and more about it with the mouse on it. Returns the x right of it.</summary>
+        float Cutter(string id, Cut c, float size, bool strong, Color ink, float x, float y, bool brief = false) { float end = Uncut(c, size, strong, ink, x, y, brief); Tell("cut " + id, x, y, end - x, Tall(size), delegate { return AboutCut(c); }); return end; }
 
         // ---- the small view -------------------------------------------------------------------------------------
         float Small(float y)
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u; if (wrong.Length > 0) y = NoLog(x, y, w) + 7 * u; Step s = guide.Current; bool can = s != null; if (!can && next.Count > 0) s = next[0];
             if (s == null) { y = Words("Nothing to do", 21, true, Ink2, x, y, w, 1); y = Words("You have done everything in this build.", 14.5f, false, Ink2, x, y, w, 2); }
-            else { y = Label(s, can, x, y, w); y = Words(s.Do, 21, true, can ? Ink : Ink2, x, y, w, 3); y = Words(s.Why, 14.5f, false, Ink2, x, y + 1 * u, w, 2); string first = Before(s); y = Words(first, 13.5f, false, Ink2, x, y, w, 2); if (can && first.Length == 0) y = CanUse(guide.Can(s), x, y, w, true); }
+            else
+            {
+                float size = 54 * u, k = x + size + 12 * u, top = y; Face(s, x, y + 3 * u, size, can ? 1 : 0.6f); y = Label(s, can, k, y, x + w - k); y = Words(s.Do, 20, true, can ? Ink : Ink2, k, y, x + w - k, 3); y = Words(s.Why, 14, false, Ink2, k, y + 1 * u, x + w - k, 2); y = Math.Max(y, top + size + 6 * u); string first = Before(s); y = Words(first, 13.5f, false, Ink2, x, y, w, 2);
+                Cut c = s.Gem == null || Plan.Before(s.Gem, guide.Build.Gems) ? null : GemCheck.CutOf(s.Gem, guide); if (c != null && c.Level > 0) y = UseBox(s.Id, c, x, y + 4 * u, w) + 3 * u; if (can && first.Length == 0) y = CanUse(guide.Can(s), x, y, w, true);
+            }
             if (warnings.Count > 0 && wrong.Length == 0) y = Careful(warnings[0], x, y + 7 * u, w, false);
             if (hover != "" && !Fixed && s != null)
             {
@@ -195,6 +231,8 @@ namespace BuildGuide
             }
             return y;
         }
+        /// <summary>"Use Level 12 Skill" on a field of its own.</summary>
+        float UseBox(string id, Cut c, float x, float y, float w) { float h = 34 * u; Field(x, y, w, h); Put("Use", 14.5f, false, Ink2, x + 12 * u, y + 7 * u); Cutter("use " + id, c, 14.5f, true, Ink, x + 12 * u + Measure("Use", 14.5f, false) + 7 * u, y + 7 * u); return y + h; }
         /// <summary>"Do now" in gold, "Level 34" in grey, and where it happens. "Nothing to do" only when no notice asks him for something either.</summary>
         float Label(Step s, bool can, float x, float y, float w)
         {

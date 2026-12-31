@@ -16,12 +16,20 @@ namespace BuildGuide
     abstract class Glass : Form
     {
         // ---- look -----------------------------------------------------------------------------------------------
-        public static readonly Color Surface = Hex(0x15120F), Raised = Hex(0x2A241E), Bright = Hex(0x3F372E), Line = Hex(0x3D352C), Ink = Hex(0xF1EBE0), Ink2 = Hex(0xB9AE9D), Ink3 = Hex(0x93887A);
-        public static readonly Color Gold = Hex(0xF3BF57), Green = Hex(0x8FC47C), Orange = Hex(0xF58A3C), Red = Hex(0xE5484D);      // do now, done, careful. Always together with the word
+        public static Color Surface, Raised, Box, Bright, Line, Rim, Ink = Hex(0xFFFFFF), Ink2, Ink3, OnGold;      // from the theme. Raised: plates and buttons, Box: a quiet field, Line: borders, Rim: the frame of a picture
+        public static Color Gold, Green, Orange, Red = Hex(0xF0555A); static Theme worn; static float thin = 1;
+        static Glass() { Wear("Midnight"); }
+        /// <summary>Puts on other colours. Every window shows them with its next picture.</summary>
+        public static void Wear(string name)
+        {
+            Theme t = Theme.Of(name); if (t == worn) return; worn = t; Surface = t.Surface; Raised = t.Raised; Box = t.Box; Line = t.Line; Rim = t.Rim; Ink2 = t.Soft; Ink3 = t.Faint; Gold = t.Gold; OnGold = t.OnGold; Green = t.Green; Orange = t.Orange; thin = t.Solid; Bright = Blend(t.Raised, Color.White, 0.13f); Overlay.TreeColours();
+        }
+        public static Color Blend(Color a, Color b, float k) { return Color.FromArgb(255, (int)(a.R + (b.R - a.R) * k), (int)(a.G + (b.G - a.G) * k), (int)(a.B + (b.B - a.B) * k)); }
+        //       // do now, done, careful. Always together with the word
         public static Color Hex(int v) { return Color.FromArgb(255, v >> 16 & 255, v >> 8 & 255, v & 255); }
         public static Color ToneColor(Tone t) { return t == Tone.Step ? Gold : t == Tone.Warning ? Orange : t == Tone.Good ? Green : Ink; }
 
-        protected sealed class Zone { public RectangleF At; public string Name = "", Tip; public Action Do; public Action<Point, bool> Drag; public Action<int, Point> Wheel; }      // Drag: way of the mouse since the press, and whether it was let go
+        protected sealed class Zone { public RectangleF At; public Func<Info> Info; public string Name = "", Tip; public Action Do; public Action<Point, bool> Drag; public Action<int, Point> Wheel; }      // Drag: way of the mouse since the press, and whether it was let go
         sealed class Face { public Font Font; public readonly Dictionary<string, float> Wide = new Dictionary<string, float>(); public readonly Dictionary<string, string[]> Broken = new Dictionary<string, string[]>(); }
 
         protected readonly IHost host; protected readonly Settings set;
@@ -51,6 +59,7 @@ namespace BuildGuide
         protected abstract Point Spot(int w, int h);                 // where the window belongs
         protected abstract Rectangle Home { get; }                   // the screen it is on
         protected virtual bool Fixed { get { return set.Locked; } }  // clicks go to the game
+        protected virtual Color Edge { get { return Line; } }
         protected virtual bool Quiet { get { return Fixed; } }  // thinner frame
 
         protected bool Draw()
@@ -62,7 +71,7 @@ namespace BuildGuide
         {
             float n = Settings.Between(Home.Height / 1080f, 0.8f, 3f) * set.Size; if (Math.Abs(n - u) > 0.0005f || faces.Count == 0) { u = n; foreach (Face f in faces.Values) f.Font.Dispose(); faces.Clear(); }
             long began = System.Diagnostics.Stopwatch.GetTimestamp(); Gather(); int w = (int)Math.Ceiling(Broad * u); g = ruler; paint = false; zones.Clear(); sum = 17; int h = (int)Math.Ceiling(Compose());
-            Mix(w); Mix(h); Mix(set.Solid); Mix(Quiet ? 1 : 2); Point at = Spot(w, h);
+            Mix(w); Mix(h); Mix(set.Solid); Mix(worn.Name); Mix(Pictured ? 1 : 2); Mix(Pics.Count); Mix(Quiet ? 1 : 2); Point at = Spot(w, h);
             if (sum == shown && canvas != null) { if (at != Location) Location = at; return false; }
             if (canvas == null || canvas.Width != w || canvas.Height != h) { if (canvas != null) canvas.Dispose(); canvas = new Canvas(w, h); blank = null; }
             using (Graphics q = Graphics.FromImage(canvas.Picture))
@@ -75,8 +84,8 @@ namespace BuildGuide
         /// <summary>The empty window. Painted once for each size, then only copied.</summary>
         void Ground(int w, int h)
         {
-            string k = set.Solid + " " + Quiet; if (blank != null && blankFor == k) { Marshal.Copy(blank, 0, canvas.Bits, blank.Length); return; } g.Clear(Color.Transparent);
-            using (GraphicsPath p = Rounded(0.5f, 0.5f, w - 1, h - 1, 6 * u)) { g.FillPath(Brush(Color.FromArgb((int)(255 * set.Solid), Surface)), p); using (Pen l = new Pen(Color.FromArgb(Quiet ? 60 : 255, Line), 1)) g.DrawPath(l, p); }
+            string k = set.Solid + " " + Quiet + worn.Name; if (blank != null && blankFor == k) { Marshal.Copy(blank, 0, canvas.Bits, blank.Length); return; } g.Clear(Color.Transparent);
+            using (GraphicsPath p = Rounded(0.5f, 0.5f, w - 1, h - 1, 12 * u)) { g.FillPath(Brush(Color.FromArgb((int)(255 * set.Solid * thin), Surface)), p); using (Pen l = new Pen(Color.FromArgb(Quiet ? 60 : 255, Edge), 1)) g.DrawPath(l, p); }
             g.Flush(FlushIntention.Sync); blankFor = k; blank = new int[w * h]; Marshal.Copy(canvas.Bits, blank, 0, blank.Length);
         }
         /// <summary>The same picture again, only fainter.</summary>
@@ -198,16 +207,76 @@ namespace BuildGuide
             p.AddArc(x, y, d, d, 180, 90); p.AddArc(x + w - d, y, d, d, 270, 90); p.AddArc(x + w - d, y + h - d, d, d, 0, 90); p.AddArc(x, y + h - d, d, d, 90, 90); p.CloseFigure(); return p;
         }
 
+        /// <summary>A thin frame.</summary>
+        protected void Frame(Color c, float x, float y, float w, float h, float r, float wide) { if (w <= 0 || Hidden(y, h)) return; Mix(c, x, y, w, h); Mix(wide); if (paint) using (GraphicsPath p = Rounded(x, y, w, h, r)) using (Pen l = new Pen(c, wide * u)) g.DrawPath(l, p); }
+        /// <summary>A quiet field with a border.</summary>
+        protected void Field(float x, float y, float w, float h) { Fill(Box, x, y, w, h, 9 * u); Frame(Line, x, y, w, h, 9 * u, 1); }
+
+        // ---- pictures and signs ---------------------------------------------------------------------------------
+        /// <summary>The game's own pictures may be shown.</summary>
+        protected bool Pictured { get { return set.Pictures && !Live.Off("art"); } }
+        /// <summary>One of the program's own signs, s pixels wide.</summary>
+        protected void Sign(string name, Color c, float x, float y, float s, float wide = 1.6f)
+        {
+            if (Hidden(y, s)) return; Mix(name); Mix(c, x, y, s, -3); if (!paint) return; float f = s / 24; using (Pen p = new Pen(c, wide * f)) { p.StartCap = p.EndCap = LineCap.Round; p.LineJoin = LineJoin.Round; foreach (PointF[] l in Pics.Sign(name)) if (l.Length > 1) g.DrawLines(p, Array.ConvertAll<PointF, PointF>(l, delegate(PointF q) { return new PointF(x + q.X * f, y + q.Y * f); })); }
+        }
+        /// <summary>A picture in the middle of a field, as large as it fits. False when there is none.</summary>
+        protected bool Pic(string key, float x, float y, float w, float h, float strong = 1)
+        {
+            if (!Pictured || key.Length == 0) return false; if (Hidden(y, h)) return true; Mix(key); Mix(Color.Black, x, y, w, h); Mix(strong); if (!paint) return true; Bitmap b = Pics.Get(key, (int)Math.Round(w), (int)Math.Round(h)); if (b == null) return false; int px = (int)Math.Round(x + (w - b.Width) / 2), py = (int)Math.Round(y + (h - b.Height) / 2);
+            if (strong >= 1) g.DrawImageUnscaled(b, px, py); else using (ImageAttributes a = new ImageAttributes()) { ColorMatrix m = new ColorMatrix(); m.Matrix33 = strong; a.SetColorMatrix(m); g.DrawImage(b, new Rectangle(px, py, b.Width, b.Height), 0, 0, b.Width, b.Height, GraphicsUnit.Pixel, a); } return true;
+        }
+        /// <summary>A plate with a frame and something on it: the picture, or the sign when there is no picture. Pictures of skills fill it to the edge, those of supports are round.</summary>
+        protected void Tile(string key, string sign, Color ink, Color rim, float x, float y, float w, float h, float strong = 1)
+        {
+            bool gem = key.StartsWith("gem:", StringComparison.Ordinal) && Pictured, round = gem && sign == "sup"; float r = round ? w / 2 : Math.Min(10 * u, w * 0.2f), wide = w > 40 * u ? 1.6f : 1.3f;
+            if (!gem) Fill(Raised, x, y, w, h, r); bool done;
+            if (gem && paint && !Hidden(y, h)) { using (GraphicsPath p = Rounded(x, y, w, h, r)) using (Region old = g.Clip) { g.SetClip(p, CombineMode.Intersect); done = Pic(key, x, y, w, h, strong); g.Clip = old; } } else { float gap = gem ? 0 : Math.Min(w, h) * 0.07f; done = Pic(key, x + gap, y + gap, w - 2 * gap, h - 2 * gap, strong); }
+            if (!done) { float s = Math.Min(w, h) * 0.62f; Sign(sign, ink, x + (w - s) / 2, y + (h - s) / 2, s); } Frame(rim, x, y, w, h, r, wide);
+        }
+        /// <summary>"Level 12 Skill" and the picture of that uncut gem. Returns the x right of it.</summary>
+        protected float Uncut(Cut c, float size, bool strong, Color ink, float x, float y, bool brief = false)
+        {
+            string kind = c.Kind.IndexOf("Support", StringComparison.OrdinalIgnoreCase) >= 0 ? "support" : c.Kind.IndexOf("Spirit", StringComparison.OrdinalIgnoreCase) >= 0 ? "spirit" : "skill", t = brief ? c.Level.ToString() : "Level " + c.Level + " " + char.ToUpperInvariant(kind[0]) + kind.Substring(1); float s = size * 1.45f * u, w = Measure(t, size, strong); Put(t, size, strong, ink, x, y);
+            float at = y + Tall(size) / 2 - s / 2; if (!Pic("cut:" + kind, x + w + 4 * u, at, s, s)) Sign(kind == "support" ? "sup" : kind, Ink2, x + w + 6 * u, at + s * 0.1f, s * 0.8f); return x + w + 4 * u + s;
+        }
+        protected static float UncutWide(float size) { return size * 1.45f + 4; }
+
         // ---- buttons --------------------------------------------------------------------------------------------
         public const float ButtonTall = 28;
         /// <summary>A word on a raised plate. Returns the x right of it, with the usual gap.</summary>
         protected float Button(string name, string text, float x, float y, Action act) { return Button(name, text, x, y, Measure(text, 13.5f, true) + 26 * u, act); }
         protected float Button(string name, string text, float x, float y, float w, Action act)
         {
-            float h = ButtonTall * u; Add(name, new RectangleF(x, y, w, h), act); Fill(hover == name ? Bright : Raised, x, y, w, h, 4 * u); PutMid(text, 13.5f, true, Ink, x + w / 2, y + 4.6f * u); return x + w + 7 * u;
+            float h = ButtonTall * u; Add(name, new RectangleF(x, y, w, h), act); Fill(hover == name ? Bright : Raised, x, y, w, h, 7 * u); PutMid(text, 13.5f, true, Ink, x + w / 2, y + 4.6f * u); return x + w + 7 * u;
         }
+        /// <summary>The one that matters most on a page: in the colour for "do now".</summary>
+        protected float Main(string name, string text, float x, float y, float w, float h, Action act) { Add(name, new RectangleF(x, y, w, h), act); Fill(hover == name ? Blend(Gold, Color.White, 0.3f) : Gold, x, y, w, h, 8 * u); PutMid(text, 14.5f, true, OnGold, x + w / 2, y + (h - Tall(14.5f)) / 2); return x + w + 8 * u; }
         /// <summary>The same, but its right edge is given. Returns the x left of it.</summary>
         protected float ButtonRight(string name, string text, float right, float y, Action act) { float w = Measure(text, 13.5f, true) + 26 * u; Button(name, text, right - w, y, w, act); return right - w - 7 * u; }
+    }
+
+    /// <summary>What comes up beside the mouse when it stays on something for a moment.</summary>
+    sealed class Info { public RectangleF At; public string Title = "", Pic = "", Sign = "", Foot = ""; public Tone Tone = Tone.Info; public readonly List<string> Lines = new List<string>(); public Info(string title, params string[] lines) { Title = title; foreach (string l in lines) if (!string.IsNullOrEmpty(l)) Lines.Add(l); } }      // Foot: one line in the colour of Tone
+
+    /// <summary>The window for it. Clicks and the mouse go through, it can never be in the way of the game.</summary>
+    sealed class TipWindow : Glass
+    {
+        Info now; Rectangle by;
+        public TipWindow(IHost host) : base(host, "Build Guide info") { }
+        protected override CreateParams CreateParams { get { CreateParams c = base.CreateParams; c.ExStyle |= Native.WS_EX_TRANSPARENT; return c; } }
+        /// <summary>by: the thing on the screen that it belongs to. It never covers that.</summary>
+        public void Show(Info i, Rectangle by) { now = i; this.by = by; Up = Handle != IntPtr.Zero; Forget(); Draw(); Native.ShowQuietly(Handle, true); }
+        public void Away() { if (!Up) return; Up = false; now = null; Native.ShowQuietly(Handle, false); }
+        protected override float Broad { get { return 320; } } protected override Rectangle Home { get { return Screen.FromRectangle(by).Bounds; } } protected override bool Quiet { get { return false; } } protected override Color Edge { get { return Rim; } }
+        protected override Point Spot(int w, int h) { Rectangle s = Home; int gap = (int)(8 * u), x = by.Right + gap; if (x + w > s.Right) x = by.Left - gap - w; int y = by.Top; if (x < s.Left) { x = by.Left; y = by.Bottom + gap; if (y + h > s.Bottom) y = by.Top - gap - h; } return Inside(s, x, y, w, h); }
+        protected override void Look() { } protected override void Dropped() { }
+        protected override float Compose()
+        {
+            float x = 14 * u, y = 11 * u, w = (Broad - 28) * u, k = x; if (now == null) return y; if (now.Pic.Length + now.Sign.Length > 0) { Tile(now.Pic, now.Sign, Ink2, Rim, x, y + 1 * u, 40 * u, 40 * u); k += 50 * u; } float top = y; y = Words(now.Title, 16, true, Ink, k, y, x + w - k, 2); int i = 0;
+            if (k > x && now.Lines.Count > 0 && now.Lines[0].Length < 60) { y = Words(now.Lines[0], 13.5f, false, Ink2, k, y, x + w - k, 2); i = 1; } if (k > x) y = Math.Max(y, top + 43 * u); y += 3 * u; for (; i < now.Lines.Count; i++) y = Words(now.Lines[i], 13.5f, false, Ink2, x, y, w, 7) + 3 * u;
+            if (now.Foot.Length > 0) { if (now.Tone == Tone.Good) { Tick(Green, x, y + 4 * u, 12 * u); y = Words(now.Foot, 13.5f, true, Green, x + 17 * u, y, w - 17 * u, 3); } else y = Words(now.Foot, 13.5f, true, ToneColor(now.Tone), x, y, w, 3); } return y + 10 * u;
+        }
     }
 
     /// <summary>A picture in memory that Windows can show as a window without copying it first.</summary>

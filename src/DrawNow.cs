@@ -43,11 +43,11 @@ namespace BuildGuide
             if (now.Count == 0) y = Idle(x, y, w); else for (int i = 0; i < now.Count; i++) y = i == 0 ? First(now[0], x, y, w, can) : full ? Brief(now[i], x, y, w, can) : Second(now[i], x, y, w, can);
             if (here.Count > 0) y = InArea(x, y, w, can); if (unsure.Count > 0) y = NotChecked(x, y, w, can);
             Play p = guide.PlayNow; if (p != null && p.Do.Count > 0) { y = Head("How to play", x, y, w); for (int i = 0; i < p.Do.Count; i++) { Put((i + 1).ToString(), 14, true, Ink3, x, y); y = Words(p.Do[i], 14, false, Ink, x + 17 * u, y, w - 17 * u, 3) + 2 * u; } if (p.Boss.Length > 0) y = Words((p.Boss.StartsWith("Boss", StringComparison.Ordinal) ? "" : "Boss: ") + p.Boss, 13.5f, false, Ink2, x + 17 * u, y, w - 17 * u, 3); }
-            if (next.Count > (now.Count == 0 ? 1 : 0) && Room(y, 60 * u)) { y = Head("Next", x, y, w); for (int i = now.Count == 0 ? 1 : 0; i < next.Count; i++) if (Room(y, 38 * u)) y = Entry(When(next[i]), next[i].Do, x, y, w, Before(next[i])); }
+            if (next.Count > (now.Count == 0 ? 1 : 0) && Room(y, 60 * u)) { y = Head("Next", x, y, w); for (int i = now.Count == 0 ? 1 : 0; i < next.Count; i++) if (Room(y, 38 * u)) y = Entry(next[i], When(next[i]), Before(next[i]), x, y, w); }
             if (near.Count > 0 && Room(y, 90 * u))
             {
                 if (can) ButtonRight("quests", "All quests", x + w, y + 15 * u, delegate { slot = "quests"; Redraw(); }); y = Head("Still open near you", x, y + (can ? 4 : 0) * u, w, y + 9 * u) + (can ? 7 : 0) * u;
-                y = Words(Hint("talk"), 13, false, Ink3, x, y - (can ? 4 : 0) * u, w, 2) + 3 * u; foreach (Step q in near) { Step s = q; if (!Room(y, Tall(14.5f) + Tall(13.5f))) break; float end = can ? ButtonRight("done " + s.Id, "Done", x + w, y + 3 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }) : x + w; Put(Fit(s.Do, 14.5f, true, end - x), 14.5f, true, Ink2, x, y); Put(Fit(Gives(s), 13.5f, false, end - x), 13.5f, false, Ink3, x, y + Tall(14.5f)); y += Tall(14.5f) + Tall(13.5f) + 5 * u; }
+                y = Words(Hint("talk"), 13, false, Ink3, x, y - (can ? 4 : 0) * u, w, 2) + 3 * u; foreach (Step q in near) { Step s = q; if (!Room(y, Tall(14.5f) + Tall(13.5f))) break; float end = can ? ButtonRight("done " + s.Id, "Done", x + w, y + 3 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }) : x + w; Face(s, x, y + 1 * u, 34 * u); float k = x + 45 * u; Put(Fit(s.Do, 14.5f, true, end - k), 14.5f, true, Ink, k, y); Put(Fit(Gives(s), 13.5f, false, end - k), 13.5f, false, Ink3, k, y + Tall(14.5f)); y += Tall(14.5f) + Tall(13.5f) + 5 * u; }
             }
             if (last != null && Room(y, (10 + ButtonTall) * u))
             {
@@ -80,7 +80,7 @@ namespace BuildGuide
         {
             y = Head("In this area", x, y, w); for (int i = 0; i < Math.Min(3, here.Count); i++)
             {
-                AreaNote n = here[i]; float end = x + w, top = y; if (can) end = ButtonRight("away " + n.Id, "Done", end, y + 1 * u, delegate { guide.Away(n); Redraw(); }); y = Words(n.Text, 14.5f, true, Ink, x, y, end - x, 2); y = Words(n.Why, 13.5f, false, Ink3, x, y, end - x, 2); y = Math.Max(y, can ? top + (ButtonTall + 2) * u : y) + 5 * u;
+                AreaNote n = here[i]; float end = x + w, top = y, k = x + 45 * u; Tile("", "quest", Violet, Rim, x, y + 1 * u, 34 * u, 34 * u); if (can) end = ButtonRight("away " + n.Id, "Done", end, y + 1 * u, delegate { guide.Away(n); Redraw(); }); y = Words(n.Text, 14.5f, true, Ink, k, y, end - k, 2); y = Words(n.Why, 13.5f, false, Ink3, k, y, end - k, 2); y = Math.Max(y, top + 36 * u) + 6 * u;
             }
             return y;
         }
@@ -143,38 +143,39 @@ namespace BuildGuide
 
         float First(Step s, float x, float y, float w, bool can)
         {
-            y = Label(s, true, x, y, w); y = Words(s.Do, 24, true, Ink, x, y, w, 3); y = Words(s.Why, 15.5f, false, Ink2, x, y + 1 * u, w, 3); y = CanUse(guide.Can(s), x, y + 1 * u, w, false); if (s.Gem != null) y = Cutting(s, x, y, w); else foreach (string h in s.How) y = Words(h, 14, false, Ink2, x, y + 3 * u, w, s.Take != null ? 6 : 3);
-            if (s.Wear != null && s.Wear.Price.Length > 0) y = Words("Pay " + s.Wear.Price, 14, false, Ink2, x, y + 3 * u, w, 1); if (can) y = Buttons(s, x, y + 9 * u, true) + 4 * u; return y + (can ? 5 : 10) * u;
+            float size = 66 * u, k = x + size + 14 * u, top = y; Face(s, x, y + 3 * u, size); y = Label(s, true, k, y, x + w - k); y = Words(s.Do, 23, true, Ink, k, y, x + w - k, 3); y = Words(s.Why, 14.5f, false, Ink2, k, y + 1 * u, x + w - k, 3); y = Math.Max(y, top + size + 6 * u) + 4 * u; y = CanUse(guide.Can(s), x, y + 1 * u, w, false); if (s.Gem != null) y = Cutting(s, x, y, w); else foreach (string h in s.How) y = Words(h, 14, false, Ink2, x, y + 3 * u, w, s.Take != null ? 6 : 3);
+            if (s.Wear != null && s.Wear.Price.Length > 0) y = Words("Pay " + s.Wear.Price, 14, false, Ink2, x, y + 3 * u, w, 1); if (can) y = Buttons(s, x, y + 9 * u, w) + 4 * u; return y + (can ? 7 : 10) * u;
         }
         /// <summary>How he gets a skill and its supports: which uncut gem, and of which level.</summary>
         float Cutting(Step s, float x, float y, float w)
         {
-            bool swap = Plan.Before(s.Gem, guide.Build.Gems); string made = GemCheck.CutOf(s.Gem, guide).Line; if (!swap && !s.How.Exists(delegate(string h) { return h.StartsWith(made, StringComparison.Ordinal); })) y = Words(made, 14, false, Ink, x, y + 3 * u, w, 2);
+            bool swap = Plan.Before(s.Gem, guide.Build.Gems); string made = GemCheck.CutOf(s.Gem, guide).Line; if (!swap && !s.How.Exists(delegate(string h) { return h.StartsWith(made, StringComparison.Ordinal); })) { Cut c = GemCheck.CutOf(s.Gem, guide); y = c.Level > 0 ? UseBox(s.Id, c, x, y + 5 * u, w) + 3 * u : Words(made, 14, false, Ink, x, y + 3 * u, w, 2); }
             foreach (string h in s.How) { string t = Levels(h, swap); y = Words(t, 14, false, Ink2, x, y + 3 * u, w, 3); if (t.IndexOf("(uncut ", StringComparison.Ordinal) > 0 && Array.Exists(new string[] { "Supports: ", "In: ", "Out: " }, delegate(string q) { return t.StartsWith(q, StringComparison.Ordinal); })) y = Words("Uncut 4 means: make it from an Uncut Support Gem (Level 4) or higher.", 13, false, Ink3, x, y, w, 2); } return y;
         }
-        float Buttons(Step s, float x, float y, bool more)
+        float Buttons(Step s, float x, float y, float w)
         {
-            float b = Button("done " + s.Id, "Done", x, y, delegate { guide.Tick(s, Sources.You); Redraw(); }); b = Button("skip " + s.Id, "Skip", b, y, delegate { guide.Skip(s); Redraw(); }); if (!more) return y + ButtonTall * u;
+            const float Tall0 = 34; float b = Main("done " + s.Id, "Done", x, y, 150 * u, Tall0 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); y += (Tall0 - ButtonTall) / 2 * u; b = Button("skip " + s.Id, "Skip", b, y, delegate { guide.Skip(s); Redraw(); });
             if (s.Take != null) Button("see " + s.Id, "Show on the tree", b, y, delegate { Open("Tree"); }); else if (s.Gem != null) Button("see " + s.Id, "Show the gems", b, y, delegate { Open("Gems"); });
             else if (s.Wear != null) { b = Button("see " + s.Id, "What to look for", b, y, delegate { Open("Gear"); slot = s.Wear.Slot; Redraw(); }); if (s.Wear.Search.Length > 0) Button("search " + s.Id, "Copy search", b, y, delegate { host.Copy(s.Wear.Search, "Copied. Paste it into your browser."); }); }
-            return y + ButtonTall * u;
+            return y + (Tall0 + ButtonTall) / 2 * u;
         }
         /// <summary>The second and third thing to do now: smaller, buttons at the right.</summary>
         float Second(Step s, float x, float y, float w, bool can)
         {
-            Rule(x, y, w); y += 9 * u; float end = x + w, top = y; if (can) { end = ButtonRight("skip " + s.Id, "Skip", end, y + 2 * u, delegate { guide.Skip(s); Redraw(); }); end = ButtonRight("done " + s.Id, "Done", end, y + 2 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); }
-            string at = At(s); Put("Do now", 13.5f, true, Gold, x, y); if (at.Length > 0) Put(Fit(at, 13.5f, false, end - x - Measure("Do now", 13.5f, true) - 7 * u), 13.5f, false, Ink2, x + Measure("Do now", 13.5f, true) + 7 * u, y); y += Tall(13.5f);
-            y = Words(s.Do, 16.5f, true, Ink, x, y, end - x, 2); y = Words(s.Why, 14, false, Ink2, x, y, end - x, 2); y = CanUse(guide.Can(s), x, y, end - x, true); return Math.Max(y, top + (ButtonTall + 4) * u) + 8 * u;
+            Rule(x, y, w); y += 9 * u; float end = x + w, top = y, size = 46 * u, k = x + size + 12 * u; Face(s, x, y, size); if (can) { end = ButtonRight("skip " + s.Id, "Skip", end, y + 9 * u, delegate { guide.Skip(s); Redraw(); }); end = ButtonRight("done " + s.Id, "Done", end, y + 9 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); }
+            string at = At(s); y = Words(s.Do, 16, true, Ink, k, y, end - k, 2); y = Words(at.Length > 0 && s.Why.Length == 0 ? Big(at) : s.Why, 13.5f, false, Ink2, k, y, end - k, 2); if (s.Gem != null && !Plan.Before(s.Gem, guide.Build.Gems)) { Cut c = GemCheck.CutOf(s.Gem, guide); if (c.Level > 0) { Cutter("row " + s.Id, c, 13.5f, false, Ink2, k, y); y += Tall(13.5f); } } y = CanUse(guide.Can(s), k, y, end - k, true); return Math.Max(y, top + size) + 8 * u;
         }
         float Brief(Step s, float x, float y, float w, bool can)
         {
-            Rule(x, y, w); y += 6 * u; float end = x + w; if (can) { end = ButtonRight("skip " + s.Id, "Skip", end, y, delegate { guide.Skip(s); Redraw(); }); end = ButtonRight("done " + s.Id, "Done", end, y, delegate { guide.Tick(s, Sources.You); Redraw(); }); }
-            Put("Do now", 13.5f, true, Gold, x, y + 4.5f * u); float k = x + Measure("Do now", 13.5f, true) + 9 * u; Put(Fit(s.Do, 15.5f, true, end - k), 15.5f, true, Ink, k, y + 3 * u); y += (ButtonTall + 6) * u; Use c = guide.Can(s); return c == null || c.Yes ? y : CanUse(c, k, y - 6 * u, x + w - k, true) + 6 * u;
+            Rule(x, y, w); y += 6 * u; float end = x + w, size = 32 * u, k = x + size + 11 * u; Face(s, x, y, size); if (can) { end = ButtonRight("skip " + s.Id, "Skip", end, y + 2 * u, delegate { guide.Skip(s); Redraw(); }); end = ButtonRight("done " + s.Id, "Done", end, y + 2 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); }
+            Put(Fit(s.Do, 15.5f, true, end - k), 15.5f, true, Ink, k, y + 5 * u); y += size + 6 * u; Use c = guide.Can(s); return c == null || c.Yes ? y : CanUse(c, k, y - 4 * u, x + w - k, true) + 6 * u;
         }
+        /// <summary>One step of a list: its picture, what to do, and under it when.</summary>
+        float Entry(Step s, string when, string first, float x, float y, float w) { float size = 34 * u, k = x + size + 11 * u, top = y; Face(s, x, y + 1 * u, size, 0.75f); Put(Fit(s.Do, 14.5f, true, x + w - k), 14.5f, true, Ink, k, y); y += Tall(14.5f); y = Words(when + (first.Length > 0 ? ". " + first : ""), 13, false, Ink3, k, y, x + w - k, 2); return Math.Max(y, top + size) + 7 * u; }
         float Idle(float x, float y, float w)
         {
             if (next.Count == 0) { y = Words("Nothing to do", 24, true, Ink2, x, y, w, 1); return Words("You have done everything in this build.", 15, false, Ink2, x, y, w, 2); }
-            Step s = next[0]; y = Label(s, false, x, y, w); y = Words(s.Do, 24, true, Ink2, x, y, w, 3); y = Words(s.Why, 15.5f, false, Ink2, x, y + 1 * u, w, 3); y = Words(Before(s), 14, false, Ink2, x, y, w, 2); if (!Fixed) Button("done " + s.Id, "Done already", x, y + 9 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); return y + (Fixed ? 6 : 9 + ButtonTall + 8) * u;
+            Step s = next[0]; y = Label(s, false, x, y, w); float size = 58 * u, k = x + size + 13 * u, top = y; Face(s, x, y + 2 * u, size, 0.7f); y = Words(s.Do, 22, true, Ink2, k, y, x + w - k, 3); y = Words(s.Why, 14.5f, false, Ink2, k, y + 1 * u, x + w - k, 3); y = Math.Max(y, top + size + 5 * u); y = Words(Before(s), 14, false, Ink2, x, y, w, 2); if (!Fixed) Button("done " + s.Id, "Done already", x, y + 9 * u, delegate { guide.Tick(s, Sources.You); Redraw(); }); return y + (Fixed ? 6 : 9 + ButtonTall + 8) * u;
         }
         /// <summary>One line of a list: when in grey, then what, and what has to be done before it.</summary>
         float Entry(string left, string what, float x, float y, float w, string first = "") { float k = Measure("After the trial", 14, false) + 12 * u; Put(left, 14, false, Ink3, x, y); y = Words(what, 14, true, Ink2, x + k, y, w - k, 2); return Words(first, 13, false, Ink3, x + k, y, w - k, 2) + 2 * u; }

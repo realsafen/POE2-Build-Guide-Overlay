@@ -28,7 +28,7 @@ namespace BuildGuide
             updates = new Updater(Program.Folder, OnWindow); updates.SetSource(set.UpdateFrom); updates.Changed += overlay.Redraw; updates.CloseWanted += Quit;
             string screens = ""; foreach (Screen x in Screen.AllScreens) screens += " " + x.Bounds.Width + "x" + x.Bounds.Height + "@" + x.Bounds.X + "," + x.Bounds.Y + (x.Primary ? "*" : ""); Program.Say("start " + Program.Version + " on " + DateTime.Now.ToString("yyyy-MM-dd") + ", administrator " + (Native.WeAreAdmin() ? "yes" : "no") + ", screens" + screens);
             if (!Program.Quiet) { fresh = true; Open(true); Speed.Add(Speed.Start, Speed.Age()); } tray = new NotifyIcon(); tray.Icon = Picture(SystemInformation.SmallIconSize); tray.Text = "Build Guide"; tray.ContextMenuStrip = Menu(); tray.DoubleClick += delegate { Open(true); }; tray.Visible = true; MenuTexts();
-            keys = new KeyWatch(set); keys.Pressed += delegate(string which) { OnWindow(delegate { Key(which); }); }; keys.Copied += delegate { Point p = keys.CopiedAt; bool bag = keys.Open(KeyWatch.Bag); Behind("clipboard", delegate { ReadItem(p, bag); }); }; keys.Taken += delegate(int key) { OnWindow(delegate { NewKey(key); }); }; keys.Due += Due; keys.TreeShut += delegate { OnWindow(TreeGone); }; keys.Moved += delegate { OnWindow(delegate { hurry = Clock + 0.35; Beat(); }); }; keys.Holds += delegate { OnWindow(delegate { overlay.Hold(keys.Holding); }); }; own = new IntPtr[] { overlay.Handle, pops.Handle, IntPtr.Zero }; keys.Start();
+            keys = new KeyWatch(set); keys.Pressed += delegate(string which) { OnWindow(delegate { Key(which); }); }; keys.Copied += delegate { Point p = keys.CopiedAt; bool bag = keys.Open(KeyWatch.Bag); Behind("clipboard", delegate { ReadItem(p, bag); }); }; keys.Taken += delegate(int key) { OnWindow(delegate { NewKey(key); }); }; keys.Due += Due; keys.TreeShut += delegate { OnWindow(TreeGone); }; keys.Moved += delegate { OnWindow(delegate { hurry = Clock + 0.35; Beat(); }); }; keys.Holds += delegate { OnWindow(delegate { overlay.Hold(keys.Holding); }); }; own = new IntPtr[] { overlay.Handle, pops.Handle, IntPtr.Zero, overlay.Tips.Handle }; keys.Start();
             pob.Found += delegate(string file, DateTime at, PobFile f, bool fresh) { OnWindow(delegate { FromPob(file, at, f, fresh); }); }; beat.Interval = 100; beat.Tick += delegate { Program.Try(Beat); }; beat.Start();
             Behind("signals", delegate { WaitHandle[] w = { show, leave }; while (WaitHandle.WaitAny(w) == 0) OnWindow(delegate { Open(true); }); OnWindow(Quit); }); Behind("load", Load);
         }
@@ -39,7 +39,7 @@ namespace BuildGuide
         /// <summary>In the background: builds, characters and what the program knows about the game. The overlay is already on the screen.</summary>
         void Load()
         {
-            Pob.Documents = Program.Documents; Program.Try(delegate { Live.Open(Path.Combine(Program.Folder, "live")); }); Program.Try(Options); Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf("");
+            Pob.Documents = Program.Documents; Program.Try(delegate { Live.Open(Path.Combine(Program.Folder, "live")); }); Program.Try(Options); Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf(""); Program.Try(Pics.Load);
             OnWindow(delegate { shelf = s; roster = r; roster.CurrentChanged += delegate { if (looking) Nobody.Marks.Clear(); looking = false; Choose(true); }; Program.Say("loaded: " + s.All.Count + " builds, " + r.All.Count + " characters"); FindLog(); }); Game.Gem(""); Game.Base(""); if (set.Look) { Look.Load(); using (Bitmap b = new Bitmap(800, 600)) Look.Read(b, null); } Clean();      // so that the first real look is quick. What was only needed for unpacking goes at once
         }
 
@@ -280,7 +280,7 @@ namespace BuildGuide
         bool Aside(Tap t)
         {
             Rectangle a = Native.AreaOf(t.Game), p = Part(t.Windows, a.Size), q = Rectangle.Empty; if ((t.Windows & KeyWatch.Tree) != 0) { double u = a.Height / 1440.0; p = new Rectangle((int)(a.Width / 2 - 190 * u), 0, (int)(380 * u), (int)(70 * u)); q = new Rectangle((int)(a.Width - 290 * u), 0, (int)(290 * u), (int)(166 * u)); q.Offset(a.Location); if (wholeTree) p = Part(t.Windows, a.Size); } p.Offset(a.Location);
-            bool any = false; foreach (Glass w in new Glass[] { overlay, pops }) if (w.Up && (w.Bounds.IntersectsWith(p) || w.Bounds.IntersectsWith(q))) { any = true; Native.ShowQuietly(w.Handle, false); } return any;
+            bool any = overlay.Tips.Up; overlay.Tips.Away(); foreach (Glass w in new Glass[] { overlay, pops }) if (w.Up && (w.Bounds.IntersectsWith(p) || w.Bounds.IntersectsWith(q))) { any = true; Native.ShowQuietly(w.Handle, false); } return any;
         }
         /// <summary>Reads the picture in the background, one after the other, and throws it away.</summary>
         void Develop(Tap t)

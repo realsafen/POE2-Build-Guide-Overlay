@@ -45,12 +45,43 @@ namespace BuildGuide
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u; DateTime at = me.WornAt; string from = Sources.Screen; foreach (Worn g in me.Gear.Values) if (g.At > at) { at = g.At; from = g.From; }
             y = Words(at == DateTime.MinValue ? Once(set.KeyBag, "I see what you wear.") : "What you wear: " + Lower(Source(from, at)), 13, false, Ink3, x, y, w, 2) + 5 * u;
-            foreach (string s in Slots.All)
-            {
-                GearReport r = Report(s); if (r == null) continue; Wear now = r.Want, then = After(now == null ? s : now.Slot, now); if (now == null && then == null && r.Have == null && r.Line.Length == 0) continue; string name = s, id = "slot " + s; float top = y, k = x + 104 * u, tall = GearRow(r, now, then, x, k, y, w);
-                Add(id, new RectangleF(x - 8 * u, top, w + 16 * u, tall - top), delegate { slot = name; Redraw(); }); y = tall; Rule(x, y, w);
-            }
+            // like the inventory in the game: weapons at the sides, the body in the middle
+            float gap = 7 * u, cw = (w - 5 * gap) / 6, ch = 57 * u; string[] at0 = { "Weapon", "0 0 1 3", "Offhand", "1 0 1 3", "Helmet", "2 0 2 1", "Chest", "2 1 2 2", "Weapon set 2", "4 0 1 3", "Offhand set 2", "5 0 1 3", "Ring 1", "0 3 1 1", "Gloves", "1 3 1 1", "Belt", "2 3 2 1", "Boots", "4 3 1 1", "Ring 2", "5 3 1 1", "Life flask", "0 4 1 1", "Charm 1", "1 4 1 1", "Charm 2", "2 4 1 1", "Charm 3", "3 4 1 1", "Amulet", "4 4 1 1", "Mana flask", "5 4 1 1" };
+            List<string> more = new List<string>(); foreach (string s in new string[] { "Ring 3", "Coin 1", "Coin 2", "Jewel 1", "Jewel 2", "Jewel 3", "Jewel 4", "Jewel 5", "Jewel 6" }) { GearReport q = Report(s); if (q != null && (q.Want != null || q.Have != null)) more.Add(s); } chosen = Report(clicked) != null && (more.Contains(clicked) || Array.IndexOf(at0, clicked) >= 0) ? clicked : "";
+            if (chosen.Length == 0) { GearReport q = gear.Find(delegate(GearReport z) { return Off(z); }); chosen = q != null && (more.Contains(q.Slot) || Array.IndexOf(at0, q.Slot) >= 0) ? q.Slot : "Weapon"; }
+            for (int i = 0; i < at0.Length; i += 2) { string[] p = at0[i + 1].Split(' '); int cx = int.Parse(p[0]), cy = int.Parse(p[1]), a = int.Parse(p[2]), b = int.Parse(p[3]); Cell(at0[i], x + cx * (cw + gap), y + cy * (ch + gap), a * cw + (a - 1) * gap, b * ch + (b - 1) * gap); } y += 5 * (ch + gap);
+            for (int i = 0; i < more.Count; i++) { Cell(more[i], x + i % 6 * (cw + gap), y, cw, ch); if (i % 6 == 5 || i == more.Count - 1) y += ch + gap; }
+            y = Card(Report(chosen), x, y + 3 * u, w) + 4 * u;
             return Filter(x, y, w);
+        }
+        string chosen = "", clicked = "";      // chosen: the slot whose card stands under the picture of the inventory. clicked: the one he picked himself, otherwise it is the first with something to do
+        /// <summary>There is something to do about it.</summary>
+        bool Off(GearReport r) { return r != null && r.Want != null && (r.State == GearState.Wrong || r.State == GearState.Empty || r.State == GearState.Lacks) && r.Tone != Tone.Good && (r.Tone != Tone.Info || r.State == GearState.Wrong) && !(StepOf(r.Want) != null && guide.StateOf(StepOf(r.Want)) == State.Skipped); }
+        bool Fine(GearReport r) { Step s = r.Want == null ? null : StepOf(r.Want); return r.Tone == Tone.Good && r.Word.Length > 0 || r.State == GearState.Unknown && s != null && guide.StateOf(s) == State.Done; }
+        /// <summary>One place of the inventory: what belongs there or what he wears there. Green frame: right. Orange: change it. Grey: not needed or not seen yet.</summary>
+        void Cell(string slot, float x, float y, float w, float h)
+        {
+            GearReport r = Report(slot) ?? new GearReport { Slot = slot }; bool fine = Fine(r), off = Off(r), need = r.Want != null || r.Have != null; string pic = fine && r.Have != null ? PicOf(r.Have) : ""; if (pic.Length == 0 && r.Want != null) pic = PicOf(r.Want); if (pic.Length == 0) pic = PicOf(r.Have);
+            string id = "slot " + slot; bool on = chosen == slot; if (on || hover == id) Frame(on ? Ink : Ink3, x - 2.5f * u, y - 2.5f * u, w + 5 * u, h + 5 * u, 12 * u, 1.6f); Tile(pic, Pics.SlotSign(slot), need ? Ink2 : Ink3, off ? Orange : fine ? Green : need ? Rim : Line, x, y, w, h, !need ? 0.4f : off && r.State == GearState.Empty ? 0.5f : 1);
+            if (off || fine) { float d = 15 * u, mx = x + w - d - 4 * u, my = y + h - d - 4 * u; Dot(Surface, mx, my, d); if (fine) Tick(Green, mx + 3 * u, my + 3 * u, 9 * u); else { Fill(Orange, mx + d / 2 - 1 * u, my + 3 * u, 2 * u, 5.5f * u, 1 * u); Dot(Orange, mx + d / 2 - 1.2f * u, my + 10 * u, 2.4f * u); } }
+            Add(id, new RectangleF(x, y, w, h), delegate { clicked = slot; Redraw(); }).Info = delegate { return Facts(r.Want, r); };
+        }
+        /// <summary>What it costs, in one line. Our limit for now; when live prices come, they take this place and the limit stands behind them.</summary>
+        static string PriceLine(Wear w) { return w == null || w.Price.Length == 0 ? "" : "Pay " + w.Price; }
+        /// <summary>An item of the build, and how his own compares.</summary>
+        Info Facts(Wear w, GearReport r)
+        {
+            Info i = new Info(w == null ? r == null || r.Have == null ? r == null ? "" : r.Slot : Big(Titled(r.Have)) : Short(w)); if (w == null) { i.Lines.Add(r != null && r.Have != null ? "The build wants nothing here now" : "Nothing needed here now"); i.Pic = r == null ? "" : PicOf(r.Have); i.Sign = Pics.SlotSign(r == null ? "Ring" : r.Slot); return i; }
+            i.Pic = PicOf(w); i.Sign = Pics.SlotSign(w.Slot); i.Lines.Add(w.Slot + (w.Base.Length > 0 && w.Base != w.Name && !w.Loose ? ", " + w.Base : "")); int n = 0; foreach (Stat s in w.Stats) { if (w.RuneOnly || ++n > 5) break; string name, val; Plain(s, out name, out val); i.Lines.Add(s.Wish ? s.Words : (val.Length > 0 ? val + " " : "") + name + (s.Must ? "" : " (nice to have)")); }
+            if (r != null && r.Have != null && !Same(Titled(r.Have), w.Name)) i.Lines.Add("You wear " + Titled(r.Have)); string p = PriceLine(w); if (p.Length > 0) i.Lines.Add(p); if (r != null && r.Word.Length > 0 && r.State != GearState.Unknown) { i.Foot = r.Word + (r.Line.Length > 0 && !r.Line.StartsWith("The build wants", StringComparison.Ordinal) ? ". " + r.Line : ""); i.Tone = r.Tone; } else Foot(i, guide.Can(w)); return i;
+        }
+        /// <summary>The chosen slot in short: what belongs there, what he wears, what comes next. The button opens all of it.</summary>
+        float Card(GearReport r, float x, float y, float w)
+        {
+            Wear now = r.Want, then = After(now == null ? r.Slot : now.Slot, now); string wears = Titled(r.Have), name = now == null ? then == null ? wears.Length > 0 ? Big(wears) : "Not needed" : "Nothing yet" : AlsoRight(r, now) ? wears : Short(now); float p = 14 * u, room = w - 2 * p, top = y; List<string> l = new List<string>(); List<Color> c = new List<Color>();
+            if (r.Line.Length > 0 && !r.Line.StartsWith("The build wants", StringComparison.Ordinal)) { l.Add(r.Line); c.Add(r.Tone == Tone.Warning ? Orange : Ink2); } if (wears.Length > 0 && r.State != GearState.Right && !(now != null && Same(wears, now.Name))) { l.Add("You wear " + wears); c.Add(Ink2); } string price = Fine(r) ? "" : PriceLine(now); if (price.Length > 0) { l.Add(price); c.Add(Ink); } if (then != null && !Same(wears, then.Name)) { l.Add(Turn(then) + ": " + Short(then)); c.Add(ForChange(then) ? Ink : Ink3); }
+            string slotName = r.Slot; float h = 10 * u + Tall(13.5f) + Break(name, 18, true, room - 96 * u, 2).Length * Tall(18) + 11 * u; foreach (string t in l) h += Break(t, 13.5f, false, room, 2).Length * Tall(13.5f); Field(x, y, w, h); y += 10 * u; Put(r.Slot, 13.5f, false, Ink2, x + p, y); GearWord(r, now, x + w - p, y, 13.5f); y += Tall(13.5f); if (!Fixed && (now != null || r.Have != null || then != null)) ButtonRight("open slot", "Details", x + w - p, y + 1 * u, delegate { slot = slotName; Redraw(); });
+            y = Words(name, 18, true, now == null ? Ink2 : Ink, x + p, y, room - 96 * u, 2); for (int i = 0; i < l.Count; i++) y = Words(l[i], 13.5f, false, c[i], x + p, y, room, 2); return top + h;
         }
         /// <summary>What a look at him says about a slot, or null.</summary>
         GearReport Report(string s) { foreach (GearReport r in gear) if (r.Slot == s) return r; return null; }
@@ -63,13 +94,6 @@ namespace BuildGuide
         static string Titled(Item i) { return i == null ? "" : i.Title.Length == 0 ? "something not read yet" : i.Title; }
         /// <summary>He wears another one that is just as right: Foxshade, although The Wanderer is better.</summary>
         static bool AlsoRight(GearReport r, Wear now) { return r != null && r.State == GearState.Right && now != null && now.Unique && r.Have != null && r.Have.Title.Length > 0 && !Same(r.Have.Title, now.Name); }
-        float GearRow(GearReport r, Wear now, Wear then, float x, float k, float y, float w)
-        {
-            string wears = Titled(r.Have), name = now == null ? then == null ? "Not needed" : "Nothing yet" : Short(now), more = then == null || Same(wears, then.Name) ? "" : Turn(then) + ": " + Short(then), second = ""; bool also = AlsoRight(r, now), change = more.Length > 0 && ForChange(then);
-            if (also) { name = wears; second = r.Line; } else if (wears.Length > 0 && r.State != GearState.Right && !(now != null && Same(wears, now.Name))) second = "You wear " + wears; float tall = 7 * u + Tall(15.5f) + (more.Length > 0 ? Tall(13.5f) : 0) + (second.Length > 0 ? Tall(13.5f) : 0) + 7 * u;
-            if (hover == "slot " + r.Slot) Fill(Raised, x - 8 * u, y, w + 16 * u, tall, 4 * u); y += 7 * u; Put(r.Slot, 14, false, Ink3, x, y + 1 * u); float right = GearWord(r, now, x + w, y + 0.5f * u, 14); Put(Fit(name, 15.5f, true, right - k), 15.5f, true, now == null ? Ink3 : Ink, k, y); y += Tall(15.5f);
-            if (second.Length > 0) { Put(Fit(second, 13.5f, false, x + w - k), 13.5f, false, Ink2, k, y); y += Tall(13.5f); } if (more.Length > 0) { float end = change ? StateWord(StepOf(then), x + w, y, 13.5f) : x + w; Put(Fit(more, 13.5f, false, end - k), 13.5f, false, change ? Ink : second.Length > 0 ? Ink3 : Ink2, k, y); y += Tall(13.5f); } return y + 7 * u;
-        }
         /// <summary>The loot filter for his level, and the next one in grey. Only a link: he follows it on the website himself.</summary>
         float Filter(float x, float y, float w)
         {
@@ -96,7 +120,7 @@ namespace BuildGuide
         float Piece(Wear g, Item mine, float x, float y, float w, string when = "", string first = "", GearReport r = null)
         {
             Step s = guide.StepOf("gear:" + g.Id); bool open = s != null && (guide.StateOf(s) == State.Now || guide.StateOf(s) == State.Later), off = r != null && r.State != GearState.Unknown && r.Tone != Tone.Good; Put(slot + when, 14, false, Ink3, x, y); if (r != null && !AlsoRight(r, g)) GearWord(r, g, x + w, y, 14); else StateWord(s, x + w, y, 14); y += Tall(14);
-            y = Words(Short(g), 22, true, Ink, x, y, w, 2); if (g.Base.Length > 0 && !g.RuneOnly) y = Words(g.Loose ? "Only a suggestion. The stats count, not the base" : g.Base + (g.Unique ? ", unique" : ""), 14, false, Ink3, x, y, w, 1); y = Words(first, 14.5f, false, Ink, x, y, w, 2); if (!g.Why.StartsWith("Look for: ", StringComparison.Ordinal)) y = Words(g.Why, 14.5f, false, Ink2, x, y, w, 3); foreach (string h in g.How) y = Words(h, 14, false, Ink2, x, y + 2 * u, w, 3); y += 7 * u;
+            float x0 = x, w0 = w, top0 = y, big = 62 * u; Tile(PicOf(g), Pics.SlotSign(g.Slot), Ink2, r != null && Off(r) ? Orange : r != null && Fine(r) ? Green : Rim, x, y + 3 * u, big, big); x += big + 13 * u; w -= big + 13 * u; y = Words(Short(g), 21, true, Ink, x, y, w, 2); if (g.Base.Length > 0 && !g.RuneOnly) y = Words(g.Loose ? "Only a suggestion. The stats count, not the base" : g.Base + (g.Unique ? ", unique" : ""), 14, false, Ink3, x, y, w, 1); x = x0; w = w0; y = Math.Max(y, top0 + big + 8 * u); y = Words(first, 14.5f, false, Ink, x, y, w, 2); if (!g.Why.StartsWith("Look for: ", StringComparison.Ordinal)) y = Words(g.Why, 14.5f, false, Ink2, x, y, w, 3); foreach (string h in g.How) y = Words(h, 14, false, Ink2, x, y + 2 * u, w, 3); y += 7 * u;
             if (g.Stats.Count > 0 && !g.RuneOnly && g.Stats.TrueForAll(delegate(Stat z) { return !z.Must; }) && g.Stats.Exists(delegate(Stat z) { return z.Wish; }))
             {
                 bool yours = mine != null && !mine.NameOnly && NameOf(mine).Length > 0; Put(g.Unique ? "Good to have on it, best first" : "Look for these stats, best first", 13, false, Ink3, x, y); if (yours) PutRight("Yours", 13, false, Ink3, x + w, y); y += Tall(13) + 2 * u; int n = 0;
@@ -151,7 +175,7 @@ namespace BuildGuide
         float GemList(float y)
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u; DateTime at = me.SkillsAt; string from = Sources.Screen; foreach (GemHave h in me.Gems) if (h.At > at) { at = h.At; from = h.From; } bool blind = at == DateTime.MinValue;
-            List<string> say = new List<string>(); if (gems.Exists(delegate(GemReport r) { return r.Plan.Supports.Count > 0; })) say.Add("Uncut 4 means: make it from an Uncut Support Gem (Level 4) or higher."); if (gems.Exists(delegate(GemReport r) { return r.States.Contains("wait") || r.States.Contains("room"); })) say.Add("Grey supports can’t go in yet."); if (gems.Exists(delegate(GemReport r) { return r.States.Contains("maybe"); })) say.Add("Grey tick: right support, but I and II look the same in a picture.");
+            List<string> say = new List<string>(); if (gems.Exists(delegate(GemReport r) { return r.Plan.Supports.Count > 0; })) say.Add("The number is the level of the uncut support gem you need, or higher."); if (gems.Exists(delegate(GemReport r) { return r.States.Contains("wait") || r.States.Contains("room"); })) say.Add("Grey supports can’t go in yet."); if (gems.Exists(delegate(GemReport r) { return r.States.Contains("maybe"); })) say.Add("Grey tick: right support, but I and II look the same in a picture.");
             y = Words(blind ? Once(set.KeySkills, "I see your skills.") : "Your skills: " + Lower(Source(from, at)), 13, false, Ink3, x, y, w, 2); y = Words(string.Join(" ", say.ToArray()), 13, false, Ink3, x, y, w, 3) + 8 * u;
             if (fix.Count > 0)
             {
@@ -161,7 +185,7 @@ namespace BuildGuide
             else if (gems.Count > 0 && gems.TrueForAll(delegate(GemReport r) { return r.Good; })) { Tick(Green, x, y + 3 * u, 13 * u); y = Words("All your skills are right", 15, true, Green, x + 19 * u, y, w - 19 * u, 1) + 6 * u; Rule(x, y, w); }
             if (gems.Count == 0) y = Words("No gems yet", 20, true, Ink2, x, y, w, 1); for (int i = 0; i < gems.Count; i++) { y = Skill(gems[i], blind, x, y, w); if (i < gems.Count - 1) Rule(x, y, w); }
             List<GemPlan> change = ForChange(); if (change.Count > 0) { y = Head("For the change at level " + guide.Build.Respec.Level, x, y, w) - 4 * u; for (int i = 0; i < change.Count; i++) { y = Skill(GemCheck.Of(change[i], guide), blind, x, y, w, true); if (i < change.Count - 1) Rule(x, y, w); } }
-            int shown = 0; foreach (Step s in guide.Steps) { string wait = s.Gem == null ? "" : Before(s); if (s.Gem == null || s.Level <= Far && wait.Length == 0 || shown >= 3 || change.Contains(s.Gem)) continue; if (shown++ == 0) y = Head("Next", x, y, w); y = Entry(wait.Length > 0 ? "Later" : "Level " + s.Level, s.Do, x, y, w, wait.Length > 0 || Plan.Before(s.Gem, guide.Build.Gems) ? wait : GemCheck.CutOf(s.Gem, guide).Line); } return y;
+            int shown = 0; foreach (Step s in guide.Steps) { string wait = s.Gem == null ? "" : Before(s); if (s.Gem == null || s.Level <= Far && wait.Length == 0 || shown >= 3 || change.Contains(s.Gem)) continue; if (shown++ == 0) y = Head("Next", x, y, w); y = Entry(s, wait.Length > 0 ? "Later" : "Level " + s.Level, wait.Length > 0 || Plan.Before(s.Gem, guide.Build.Gems) ? wait : GemCheck.CutOf(s.Gem, guide).Line, x, y, w); } return y;
         }
         /// <summary>The gems he needs for the big change, with all supports. Three levels before it he is told to buy them, so from then on they stand here until he has begun it.</summary>
         List<GemPlan> ForChange()
@@ -175,28 +199,31 @@ namespace BuildGuide
         /// </summary>
         float Skill(GemReport r, bool blind, float x, float y, float w, bool soon = false)
         {
-            GemPlan g = r.Plan; GemHave have = r.Have; Step s = guide.StepOf("gem:" + g.Id); State st = s == null ? State.Done : guide.StateOf(s); y += 8 * u; float right = r.Word.Length == 0 || blind && (st == State.Now || soon) || !r.Known && st == State.Skipped ? StateWord(s, x + w, y + 2 * u, 14) : Found(r.Word, r.Good ? Tone.Good : r.Tone, x + w, y + 2 * u, 14);
+            GemPlan g = r.Plan; GemHave have = r.Have; Step s = guide.StepOf("gem:" + g.Id); State st = s == null ? State.Done : guide.StateOf(s); y += 8 * u; float x9 = x, w9 = w, tile = 55 * u, top9 = y; Color rim = r.Good && have != null ? Green : r.Known && have != null && !r.Good && r.Tone != Tone.Info ? Orange : Rim; Tile(Pics.Gem(g.Name), "skill", Ink2, rim, x, y + 2 * u, tile, tile); Tell("gem " + g.Id, x, y, tile, tile, delegate { return Facts(g.Name, r.Cut ?? GemCheck.CutOf(g, guide), guide.Can(s)); }); x += tile + 11 * u; w -= tile + 11 * u;
+            float right = r.Word.Length == 0 || blind && (st == State.Now || soon) || !r.Known && st == State.Skipped ? StateWord(s, x + w, y + 2 * u, 14) : Found(r.Word, r.Good ? Tone.Good : r.Tone, x + w, y + 2 * u, 14);
             string level = have != null && have.Level > 0 && r.Word.IndexOf("Level " + have.Level, StringComparison.Ordinal) < 0 ? "Level " + have.Level : ""; float more = (level.Length > 0 ? Measure(level, 13.5f, false) + 9 * u : 0) + (have != null && have.Set > 0 ? (have.Set == 3 ? 50 : 27) * u : 0);
             string name = Fit(g.Name, 18, true, right - x - more); Put(name, 18, true, Ink, x, y); float k = x + Measure(name, 18, true) + 9 * u; if (level.Length > 0) { Put(level, 13.5f, false, Ink2, k, y + 4.5f * u); k += Measure(level, 13.5f, false) + 9 * u; }
             if (have != null) { bool off = r.Notes.Exists(delegate(GemNote n) { return n.Kind == "set"; }); if ((have.Set & 1) != 0) k = SetSign("I", off, k, y + 5 * u); if ((have.Set & 2) != 0) k = SetSign("II", off, k, y + 5 * u); } y += Tall(18);
-            y = Words(g.Why + (g.Set > 0 ? (g.Why.Length > 0 ? ". " : "") + "Only in weapon set " + g.Set : ""), 13.5f, false, Ink2, x, y, w, 2); string made = (r.Cut ?? GemCheck.CutOf(g, guide)).Line; if (g.Note.IndexOf("Comes with", StringComparison.Ordinal) < 0 && !(have != null && r.Notes.Exists(delegate(GemNote n) { return n.Kind == "level"; }))) y = Words(made, 13.5f, false, have == null ? Ink : Ink3, x, y, w, 2); if (have == null && !soon && r.Notes.TrueForAll(delegate(GemNote n) { return n.Kind != "wait"; })) y = CanUse(guide.Can(s), x, y, w, false); y += 4 * u; float col = w / 2; int half = (g.Supports.Count + 1) / 2;
+            y = Words(g.Why + (g.Set > 0 ? (g.Why.Length > 0 ? ". " : "") + "Only in weapon set " + g.Set : ""), 13.5f, false, Ink2, x, y, w, 2); string made = (r.Cut ?? GemCheck.CutOf(g, guide)).Line; if (g.Note.IndexOf("Comes with", StringComparison.Ordinal) < 0 && !(have != null && r.Notes.Exists(delegate(GemNote n) { return n.Kind == "level"; }))) { Cut mc = r.Cut ?? GemCheck.CutOf(g, guide); if (mc.Level > 0) { if (have == null) { Cutter("make " + g.Id, mc, 14, have == null, have == null ? Ink : Ink2, x, y + 2 * u); y += Tall(14) + 5 * u; } } else y = Words(made, 13.5f, false, have == null ? Ink : Ink3, x, y, w, 2); } if (have == null && !soon && r.Notes.TrueForAll(delegate(GemNote n) { return n.Kind != "wait"; })) y = CanUse(guide.Can(s), x, y, w, false); y += 4 * u; float col = (w + 9 * u) / 2; int half = (g.Supports.Count + 1) / 2;
             for (int row = 0; row < half; row++)
             {
-                float low = y; for (int i = row; i < g.Supports.Count; i += half)
+                float low = y; for (int i0 = row; i0 < g.Supports.Count; i0 += half)
                 {
-                    string want = g.Supports[i], state = i < r.States.Count ? r.States[i] : ""; float cx = x + (i < half ? 0 : col), cy = y; bool has = state == "in" || state == "maybe", off = state == "missing" && !soon, later = state == "wait" || state == "room"; GemNote n = off ? r.Notes.Find(delegate(GemNote q) { return q.In.Length > 0 && Same(q.In, want); }) : null;
-                    if (has) Tick(state == "in" ? Green : Ink3, cx, cy + 4 * u, 12 * u); else Put((i + 1).ToString(), 14, true, off ? Orange : Ink3, cx + 2 * u, cy); Cut cut = GemCheck.CutOf(want); string lvl = cut.Level > 0 ? "Uncut " + cut.Level : cut.Text.Length > 0 ? "Buy it" : ""; float room = Measure(lvl, 12.5f, false) + 7 * u; string sup = Fit(want, 14.5f, false, col - 24 * u - room); Put(sup, 14.5f, false, has ? Ink2 : later ? Ink3 : Ink, cx + 19 * u, cy); Put(lvl, 12.5f, false, has || later ? Ink3 : Ink2, cx + 19 * u + Measure(sup, 14.5f, false) + 7 * u, cy + 2 * u); cy += Tall(14.5f);
-                    if (n != null && n.Out.Length > 0) { Put(Fit("instead of " + n.Out, 13, false, col - 26 * u), 13, false, Ink3, cx + 19 * u, cy); cy += Tall(13); } low = Math.Max(low, cy);
+                    int i = i0; string want = g.Supports[i], state = i < r.States.Count ? r.States[i] : ""; float cx = x + (i < half ? 0 : col), cy = y; bool has = state == "in" || state == "maybe", off = state == "missing" && !soon, later = state == "wait" || state == "room"; GemNote n = off ? r.Notes.Find(delegate(GemNote q) { return q.In.Length > 0 && Same(q.In, want); }) : null;
+Cut cut = GemCheck.CutOf(want); float d = 27 * u, tx = cx + d + 8 * u, line = cy + (d - Tall(14)) / 2; Tile(Pics.Gem(want), "sup", Ink2, has ? state == "in" ? Green : Ink3 : off ? Orange : Rim, cx, cy, d, d, later ? 0.45f : 1); if (has) { Dot(Surface, cx + d - 10 * u, cy + d - 10 * u, 12 * u); Tick(state == "in" ? Green : Ink2, cx + d - 8 * u, cy + d - 8 * u, 8 * u); }
+                    float room = (cut.Level > 0 ? Measure(cut.Level.ToString(), 13.5f, false) + UncutWide(13.5f) * u : cut.Text.Length > 0 ? Measure("Buy it", 12.5f, false) : 0) + 6 * u; string sup = Fit(want, 13.8f, false, col - d - 16 * u - room); Put(sup, 13.8f, false, later ? Ink3 : Ink, tx, line); float cend = cx + col - 9 * u; if (cut.Level > 0) Cutter(g.Id + i, cut, 13.5f, false, has || later ? Ink3 : Ink2, cend - room + 6 * u, line, true); else if (cut.Text.Length > 0) Put("Buy it", 12.5f, false, Ink2, cend - room + 6 * u, line + 1 * u);
+                    Tell("sup " + g.Id + i, cx, cy, tx - cx + Measure(sup, 14, false), d, delegate { Info f = Facts(want, cut, null); f.Foot = has ? "It is in" : off ? "Missing" + (n != null && n.Out.Length > 0 ? ". Now there: " + n.Out : "") : later ? "It can’t go in yet" : ""; f.Tone = has ? Tone.Good : off ? Tone.Warning : Tone.Info; return f; }); cy += d + 3 * u;
+                    if (n != null && n.Out.Length > 0) { Put(Fit("instead of " + n.Out, 13, false, col - 26 * u), 13, false, Ink3, tx, cy - 5 * u); cy += Tall(13) - 3 * u; } low = Math.Max(low, cy);
                 }
                 y = low + 3 * u;
             }
-            foreach (GemNote n in r.Notes)
+            y = Math.Max(y, top9 + tile + 4 * u); foreach (GemNote n in r.Notes)
             {
                 if (n.Do.Length == 0 || n.In.Length > 0 && g.Supports.Exists(delegate(string q) { return Same(q, n.In); }) || fix.Exists(delegate(GemNote q) { return q.Id == n.Id; })) continue; string t = n.Short.Length > 0 ? Big(n.Short) : n.Do, why = n.Why;
                 if (n.Kind == "level" && r.Word.IndexOf("could be", StringComparison.Ordinal) > 0 && why.Length > 0) { t = why; why = ""; }      // the word at the right says it already
                 if (t == made) { t = why; why = ""; } if (t.Length == 0) continue; Dot(n.Must ? Orange : Ink3, x + 1 * u, y + 7 * u, 7 * u); y = Words(t + (why.Length > 0 && t.Length + why.Length < 90 ? ". " + why : ""), 13.5f, false, Ink2, x + 19 * u, y, w - 19 * u, 2) + 2 * u;
             }
-            return Words(g.Note, 13, false, Ink3, x, y + 1 * u, w, 2) + 8 * u;
+            return Words(g.Note, 13, false, Ink3, x, y + 1 * u, w, 2) + 9 * u;
         }
         /// <summary>The supports of a step with the level of the uncut support gem behind each one that has to be made for it: "Supports: Cold Mastery (uncut 5), Embitter (uncut 2)".</summary>
         static string Levels(string how, bool swap)
