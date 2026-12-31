@@ -50,7 +50,8 @@ namespace BuildGuide
         protected abstract float Broad { get; }                      // width in units
         protected abstract Point Spot(int w, int h);                 // where the window belongs
         protected abstract Rectangle Home { get; }                   // the screen it is on
-        protected virtual bool Quiet { get { return set.Locked; } }  // thinner frame
+        protected virtual bool Fixed { get { return set.Locked; } }  // clicks go to the game
+        protected virtual bool Quiet { get { return Fixed; } }  // thinner frame
 
         protected bool Draw()
         {
@@ -60,7 +61,7 @@ namespace BuildGuide
         bool Picture()
         {
             float n = Settings.Between(Home.Height / 1080f, 0.8f, 3f) * set.Size; if (Math.Abs(n - u) > 0.0005f || faces.Count == 0) { u = n; foreach (Face f in faces.Values) f.Font.Dispose(); faces.Clear(); }
-            Gather(); int w = (int)Math.Ceiling(Broad * u); g = ruler; paint = false; zones.Clear(); sum = 17; int h = (int)Math.Ceiling(Compose());
+            long began = System.Diagnostics.Stopwatch.GetTimestamp(); Gather(); int w = (int)Math.Ceiling(Broad * u); g = ruler; paint = false; zones.Clear(); sum = 17; int h = (int)Math.Ceiling(Compose());
             Mix(w); Mix(h); Mix(set.Solid); Mix(Quiet ? 1 : 2); Point at = Spot(w, h);
             if (sum == shown && canvas != null) { if (at != Location) Location = at; return false; }
             if (canvas == null || canvas.Width != w || canvas.Height != h) { if (canvas != null) canvas.Dispose(); canvas = new Canvas(w, h); blank = null; }
@@ -69,7 +70,7 @@ namespace BuildGuide
                 g = q; q.SmoothingMode = SmoothingMode.AntiAlias; q.TextRenderingHint = TextRenderingHint.AntiAliasGridFit; q.InterpolationMode = InterpolationMode.HighQualityBicubic; q.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 Ground(w, h); paint = true; zones.Clear(); Compose();
             }
-            shown = sum; Rectangle to = new Rectangle(at, new Size(w, h)); if (Bounds != to) Bounds = to; canvas.Show(Handle, at, 255); return true;
+            shown = sum; Rectangle to = new Rectangle(at, new Size(w, h)); if (Bounds != to) Bounds = to; canvas.Show(Handle, at, 255); Speed.Add(Speed.Draw, Speed.Since(began)); return true;
         }
         /// <summary>The empty window. Painted once for each size, then only copied.</summary>
         void Ground(int w, int h)
@@ -102,7 +103,7 @@ namespace BuildGuide
             Point c = Cursor.Position, way = new Point(c.X - pressAt.X, c.Y - pressAt.Y);
             if ((e.Button & MouseButtons.Left) != 0 && Capture)
             {
-                if (!moving && Math.Abs(way.X) + Math.Abs(way.Y) > 5) moving = true; if (!moving) return;
+                if (!moving && Math.Abs(way.X) + Math.Abs(way.Y) > 5 && (!set.Locked || pressed != null && pressed.Drag != null)) moving = true; if (!moving) return;
                 if (pressed != null && pressed.Drag != null) pressed.Drag(way, false); else Location = new Point(formAt.X + way.X, formAt.Y + way.Y); return;
             }
             mouse = e.Location; Zone z = At(e.Location); string n = z == null ? " " : z.Name; Cursor = z == null ? Cursors.SizeAll : z.Name == "grip" ? Cursors.SizeNWSE : z.Do != null ? Cursors.Hand : z.Drag != null ? Cursors.Default : Cursors.SizeAll;
@@ -112,7 +113,7 @@ namespace BuildGuide
         {
             Capture = false; if (e.Button != MouseButtons.Left) return; Zone was = pressed; pressed = null;
             if (moving) { moving = false; Point c = Cursor.Position; if (was != null && was.Drag != null) was.Drag(new Point(c.X - pressAt.X, c.Y - pressAt.Y), true); else Dropped(); return; }
-            Zone z = At(e.Location); if (z != null && was != null && z.Name == was.Name && z.Do != null) z.Do();
+            Zone z = At(e.Location); if (z != null && was != null && z.Name == was.Name && z.Do != null) { long began = System.Diagnostics.Stopwatch.GetTimestamp(); z.Do(); Speed.Add(Speed.Click, Speed.Since(began)); }
         }
         protected override void OnMouseLeave(EventArgs e) { if (hover != "" && !Capture) { hover = ""; Look(); } }
         protected override void OnMouseWheel(MouseEventArgs e) { for (int i = zones.Count - 1; i >= 0; i--) if (zones[i].Wheel != null && zones[i].At.Contains(e.Location)) { zones[i].Wheel(e.Delta, e.Location); return; } }

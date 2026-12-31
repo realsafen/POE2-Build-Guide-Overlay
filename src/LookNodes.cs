@@ -25,6 +25,8 @@ namespace BuildGuide
         {
             public readonly int W, H; readonly int[] a; public Sums(int w, int h) { W = w; H = h; a = new int[(w + 1) * (h + 1)]; }
             public void Row(int y, int[] v) { int s = 0, i = (y + 1) * (W + 1) + 1, up = i - W - 1; for (int x = 0; x < W; x++) { s += v[x]; a[i + x] = a[up + x] + s; } }
+            /// <summary>The sum of the square around a place, r to each side. The square has to lie inside.</summary>
+            public int Box(int x, int y, int r) { int o = (y - r) * (W + 1) + x, p = o + (2 * r + 1) * (W + 1); return a[p + r + 1] - a[o + r + 1] - a[p - r] + a[o - r]; }
             public double Mean(int x0, int y0, int x1, int y1) { if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > W) x1 = W; if (y1 > H) y1 = H; int n = (x1 - x0) * (y1 - y0); return n <= 0 ? 0 : (double)(a[y1 * (W + 1) + x1] - a[y0 * (W + 1) + x1] - a[y1 * (W + 1) + x0] + a[y0 * (W + 1) + x0]) / n; }
         }
 
@@ -57,11 +59,11 @@ namespace BuildGuide
         /// <summary>Scale and place of the tree, or null.</summary>
         static double[] Place(Sums light, View v, double u, int w, StringBuilder log)
         {
-            double all = Far * u * 1.44; double[] r = Fine(light, u, w, Rough(Spots0(light, u, w, 1), all, 4 * u, 420, w, u), 1); if (r != null) { lastZoom = 1; return r; }
+            double all = Far * u * 1.44; List<Dot0> far = Spots0(light, u, w, 1); double[] c0 = Rough(far, all, 4 * u, 420, w, u), r = c0 == null ? null : Fine(light, u, w, c0, 1, far, 0.55); if (r != null) { lastZoom = 1; return r; }
             List<double> z = new List<double>(); if (lastZoom > 1.02) z.Add(lastZoom); for (double q = 1; q < 9; q *= 1.1) z.Add(q); double[] best = null; double most = 0;
             foreach (double q in z)
             {
-                List<Dot0> d = Spots0(light, u, w, q); if (d.Count < 12) continue; for (int i = -5; i <= 5; i++) { double[] c = Rough(d, all * q * (1 + i * 0.01), 6 * q * u, 45, w, u); if (c == null || c[3] < 7 || c[3] < most * 0.8) continue; double[] f = Fine(light, u, w, c, c[0] / all); if (f == null) continue; if (f[3] > 0.72) { lastZoom = f[0] / all; return f; } if (c[3] > most) most = c[3]; if (best == null || f[3] > best[3]) best = f; }
+                List<Dot0> d = q == 1 ? far : Spots0(light, u, w, q); if (d.Count < 12) continue; for (int i = -5; i <= 5; i++) { double[] c = Rough(d, all * q * (1 + i * 0.01), 6 * q * u, 45, w, u); if (c == null || c[3] < 7 || c[3] < most * 0.8) continue; if (Fine(light, u, w, c, q, d, 0.35) == null) continue; double[] f = Fine(light, u, w, c, c[0] / all); if (f == null) continue; if (f[3] > 0.72) { lastZoom = f[0] / all; return f; } if (c[3] > most) most = c[3]; if (best == null || f[3] > best[3]) best = f; }
             }
             if (best != null) lastZoom = best[0] / all; return best;
         }
@@ -69,7 +71,11 @@ namespace BuildGuide
         static List<Dot0> Spots0(Sums light, double u, int w, double zoom)
         {
             double f = zoom * u; int nx = (int)(w / f), ny = (int)(light.H / f); Sums small = new Sums(nx, ny); int[] row = new int[nx]; for (int y = 0; y < ny; y++) { int a = (int)(y * f), b = Math.Max(a + 1, (int)((y + 1) * f)); for (int x = 0; x < nx; x++) { int c = (int)(x * f); row[x] = (int)(light.Mean(c, a, Math.Max(c + 1, (int)((x + 1) * f)), b) * 8); } small.Row(y, row); }
-            float[] d = new float[nx * ny]; for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) d[y * nx + x] = (float)((small.Mean(x - 5, y - 5, x + 6, y + 6) - small.Mean(x - 10, y - 10, x + 11, y + 11)) / 8); List<Dot0> l = new List<Dot0>();
+            float[] d = new float[nx * ny]; for (int y = 0; y < ny; y++) 
+            {
+                bool inside = y >= 10 && y < ny - 10; for (int x = 0; x < nx; x++) d[y * nx + x] = inside && x >= 10 && x < nx - 10 ? (small.Box(x, y, 5) / 121f - small.Box(x, y, 10) / 441f) / 8 : (float)((small.Mean(x - 5, y - 5, x + 6, y + 6) - small.Mean(x - 10, y - 10, x + 11, y + 11)) / 8);
+            }
+            List<Dot0> l = new List<Dot0>();
             for (int y = 4; y < ny - 4; y++) for (int x = 4; x < nx - 4; x++)
             {
                 float m = d[y * nx + x]; if (m <= 7) continue; double px = (x + 0.5) * f, py = (y + 0.5) * f; if (py < 90 * u || px > w - 330 * u && py < 370 * u) continue; bool top = true; for (int j = -4; j <= 4 && top; j++) for (int i = -4; i <= 4; i++) { float o = d[(y + j) * nx + x + i]; if (o > m || o == m && (j < 0 || j == 0 && i < 0)) { top = false; break; } }
@@ -77,19 +83,22 @@ namespace BuildGuide
             }
             return l;
         }
-        static int[] votes = new int[0];
+        static int[] votes = new int[0]; static float[] nearX = new float[0], nearY = new float[0];
         /// <summary>Each round thing can be any point of the tree: each pair gives one place for the tree, and the place most of them agree on is the right one. Returns scale, x, y and how many agree.</summary>
         static double[] Rough(List<Dot0> dots, double k, double bin, int max, int w, double u)
         {
             List<Dot0> d = new List<Dot0>(dots); double mx = w / 2.0, my = 610 * u; if (d.Count > max) { d.Sort(delegate(Dot0 a, Dot0 b) { return ((a.X - mx) * (a.X - mx) + (a.Y - my) * (a.Y - my)).CompareTo((b.X - mx) * (b.X - mx) + (b.Y - my) * (b.Y - my)); }); d.RemoveRange(max, d.Count - max); }
-            const double Edge = 13200; int nx = (int)((2 * Edge * k + w) / bin) + 3, ny = (int)((2 * Edge * k + 1120 * u) / bin) + 3; if (votes.Length < nx * ny) votes = new int[nx * ny]; else Array.Clear(votes, 0, nx * ny); int most = 0, at = 0; double ox = Edge * k, oy = Edge * k; Game.Node[] nodes = Main();
-            foreach (Dot0 p in d) foreach (Game.Node n in nodes) { int i = (int)((p.Y - n.Y * k + oy) / bin) * nx + (int)((p.X - n.X * k + ox) / bin); int c = ++votes[i]; if (c > most) { most = c; at = i; } }
+            const double Edge = 13200; int nx = (int)((2 * Edge * k + w) / bin) + 3, ny = (int)((2 * Edge * k + 1120 * u) / bin) + 3; if (votes.Length < nx * ny) votes = new int[nx * ny]; else Array.Clear(votes, 0, nx * ny); int most = 0, at = 0; double ox = Edge * k, oy = Edge * k; Game.Node[] nodes = Main(); int count = nodes.Length;
+            if (nearX.Length < count) { nearX = new float[count]; nearY = new float[count]; } float[] ax = nearX, ay = nearY; int[] all = votes; for (int j = 0; j < count; j++) { ax[j] = (float)((ox - nodes[j].X * k) / bin); ay[j] = (float)((oy - nodes[j].Y * k) / bin); }      // this runs up to a hundred million times, so everything that stays the same is worked out before
+            foreach (Dot0 p in d) { float px = (float)(p.X / bin), py = (float)(p.Y / bin); for (int j = 0; j < count; j++) { int i = (int)(ay[j] + py) * nx + (int)(ax[j] + px), c = ++all[i]; if (c > most) { most = c; at = i; } } }
             return most < 5 ? null : new double[] { k, (at % nx + 0.5) * bin - ox, (at / nx + 0.5) * bin - oy, most };
         }
         /// <summary>The exact place: the straight line through all pairs of a round thing and the point it lies on. The last value says how many of the points that should be in the picture are there; null when it is hardly more than half: by chance it is one in fifty.</summary>
-        static double[] Fine(Sums light, double u, int w, double[] c, double zoom)
+        static double[] Fine(Sums light, double u, int w, double[] c, double zoom) { return c == null ? null : Fine(light, u, w, c, zoom, Spots0(light, u, w, zoom), 0.55); }
+        /// <summary>The same with round things that are known already. Finding them takes most of the time, so a place is first tried with those of a zoom close by.</summary>
+        static double[] Fine(Sums light, double u, int w, double[] c, double zoom, List<Dot0> d, double enough)
         {
-            if (c == null) return null; List<Dot0> d = Spots0(light, u, w, zoom); double f = zoom * u, k = c[0], tx = c[1], ty = c[2], part = 0; int side = (int)Math.Max(8, 12 * f); Dictionary<long, List<Dot0>> grid = new Dictionary<long, List<Dot0>>(); foreach (Dot0 p in d) { long q = (long)(p.Y / side) * 100000 + (long)(p.X / side); List<Dot0> l; if (!grid.TryGetValue(q, out l)) grid[q] = l = new List<Dot0>(); l.Add(p); }
+            double f = zoom * u, k = c[0], tx = c[1], ty = c[2], part = 0; int side = (int)Math.Max(8, 12 * f); Dictionary<long, List<Dot0>> grid = new Dictionary<long, List<Dot0>>(); foreach (Dot0 p in d) { long q = (long)(p.Y / side) * 100000 + (long)(p.X / side); List<Dot0> l; if (!grid.TryGetValue(q, out l)) grid[q] = l = new List<Dot0>(); l.Add(p); }
             foreach (double near in new double[] { 6, 4, 2.5, 2 })
             {
                 double sx = 0, sy = 0, su = 0, sv = 0, uu = 0, ux = 0; int n = 0, all = 0; foreach (Game.Node g in Main())
@@ -100,7 +109,7 @@ namespace BuildGuide
                 }
                 if (n < 10) return null; double under = uu - su * su / n - sv * sv / n; if (under < 1) return null; k = (ux - su * sx / n - sv * sy / n) / under; tx = (sx - k * su) / n; ty = (sy - k * sv) / n; part = (double)n / Math.Max(1, all); if (k < c[0] * 0.95 || k > c[0] * 1.05) return null;
             }
-            return part < 0.55 ? null : new double[] { k, tx, ty, part };
+            return part < enough ? null : new double[] { k, tx, ty, part };
         }
 
         // ---- one point ----------------------------------------------------------------------------------------------

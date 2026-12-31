@@ -25,6 +25,7 @@ All versions stand under [Releases](../../releases).
 - It opens its Tree page together with the game's passive tree, as long as you have points to spend.
 - It tells you what to do with a quest item (right-click it, or who wants it) and what not to miss in the area you are in.
 - It names a loot filter that fits, with its link.
+- It measures itself: Settings, “Speed” shows how fast it is on your PC.
 
 ## Keys (all can be changed)
 
@@ -32,6 +33,7 @@ All versions stand under [Releases](../../releases).
 |---|---|
 | F5 | open and close |
 | Ctrl+F5 | lock: clicks go through to the game |
+| hold Ctrl with the mouse on the locked overlay | its buttons work as long as you hold it. Settings: Ctrl, Alt, Shift or off |
 | Shift+F5 | the step is done, or: I wear this item now |
 | Ctrl+Shift+F5 | small or big view |
 | Ctrl+C on an item in the game | wear it, keep the old one, or save it for later |
@@ -44,6 +46,7 @@ All versions stand under [Releases](../../releases).
 | all points you already have, and which attribute you picked | one picture when you press P, Ctrl, Alt or Shift with the passive tree zoomed out | move the tree once or twice, it says which part is missing |
 | everything at once: gear, runes, gems, points, quests, resistances | Path of Building, only if you use it anyway | nothing. You don’t need it |
 | what you wear, take off or put on, quest items in the bag, skills with levels, supports and empty sockets, resistances, points to spend | one picture for each key you press: when you open or close your inventory, skills, character or passive tree | nothing extra |
+| your keys for these windows, and whether “Output Dialogue To Chat” is on | the game's settings file, only these lines | nothing |
 | one item | the game's copy text | Ctrl+C on it |
 
 ## Updates

@@ -11,7 +11,7 @@ namespace BuildGuide
         // wanted: the size he is choosing. The window follows only after a pause, otherwise the button would slide away under the mouse
         readonly System.Windows.Forms.Timer settle = new System.Windows.Forms.Timer(); float wanted; const float RowTall = 34; string sureAbout = "";      // the button that was clicked once and wants a second click
 
-        float Setup(float y) { return Rolling(y, slot == "about" && guide != null ? (Func<float, float>)About : Rows); }
+        float Setup(float y) { return Rolling(y, slot == "about" && guide != null ? (Func<float, float>)About : slot == "speed" ? (Func<float, float>)Fast : Rows); }
         float Rows(float y)
         {
             float x = Pad * u, w = (Broad - 2 * Pad) * u, r = x + w; if (hover != sureAbout) sureAbout = "";
@@ -39,6 +39,8 @@ namespace BuildGuide
             y = Row("Transparency", "", x, y, Steps("solid", (int)Math.Round(100 - set.Solid * 100) + "%", r, y, delegate(int d) { set.Solid = (float)Math.Round(Settings.Between(set.Solid - d * 0.06f, 0.4f, 1f), 2); }));
             y = Row("Lock: clicks go to the game", "", x, y, Switch("lock it", set.Locked, r, y, delegate { set.Locked = !set.Locked; host.SettingsChanged(); ApplyLock(); }));
 
+            y = Row("Click while it is locked", set.HoldBit == 0 ? "Off: unlock it first" : "Hold this key with the mouse on the overlay", x, y, ButtonRight("hold key", set.HoldKey, r, y + 2 * u, delegate { string[] k = { "Ctrl", "Alt", "Shift", "Off" }; set.HoldKey = k[(Array.IndexOf(k, set.HoldKey) + 1) % 4]; host.SettingsChanged(); Redraw(); }));
+
             y = Head("Pop-ups", x, y, w); y = Row("Show pop-ups", "", x, y, Switch("pops", set.Pops, r, y, delegate { set.Pops = !set.Pops; }));
             y = Row("How long", "", x, y, Steps("seconds", set.PopSeconds + " seconds", r, y, delegate(int d) { set.PopSeconds = Math.Max(3, Math.Min(30, set.PopSeconds + d)); }));
             y = Row("Sound", "", x, y, Switch("sound", set.PopSound, r, y, delegate { set.PopSound = !set.PopSound; })); y = Row("Only in town", "They wait and come as one", x, y, Switch("town", set.PopTown, r, y, delegate { set.PopTown = !set.PopTown; }));
@@ -55,10 +57,22 @@ namespace BuildGuide
                 y = Row("Where from", up.Source.Length > 0 ? "github.com/" + up.Source : "Copy the address of the project on GitHub first", x, y, ButtonRight("source", "Paste", r, y + 2 * u, delegate { host.PasteSource(); Redraw(); }));
             }
 
-            y = Head("Program", x, y, w);
+            y = Head("Program", x, y, w); y = Row("Speed", "How fast the overlay is on your PC", x, y, ButtonRight("speed", "Show", r, y + 2 * u, delegate { slot = "speed"; Redraw(); }));
             y = Row("Start with Windows", "", x, y, Switch("start", set.WithWindows, r, y, delegate { set.WithWindows = !set.WithWindows; }));
             y += 4 * u; ButtonRight("quit", "Quit", r, y, delegate { host.Quit(); }); Twice2("reset", "Reset the settings", x, y, delegate { set.Reset(); host.SettingsChanged(); Redraw(); }); y += (ButtonTall + 5) * u; y = Words("A reset keeps the progress of your characters.", 13, false, Ink3, x, y, w, 1) + 8 * u; Rule(x, y, w); y += 8 * u;
             y = Words(Reads(), 13, false, Ink2, x, y, w, 7) + 4 * u; return Words(Legal, 12, false, Ink3, x, y, w, 2) + 5 * u;
+        }
+        /// <summary>The page "Speed": what was measured since the start, and whether it is fast enough.</summary>
+        float Fast(float y)
+        {
+            float x = Pad * u, w = (Broad - 2 * Pad) * u, r = x + w; live = true; if (!Fixed) { float b = Button("back", "Back", x, y, delegate { slot = ""; Redraw(); }); Button("copy speed", "Copy the list", b, y, delegate { host.Copy("Build Guide " + Made.Version + "\r\n" + Speed.Text("\r\n"), "Copied"); }); y += (ButtonTall + 8) * u; }
+            y = Words("Speed", 22, true, Ink, x, y, w, 1); y = Words("Measured on your PC since the program started.", 14, false, Ink2, x, y, w, 1) + 8 * u;
+            foreach (Speed.Line l in Speed.All())
+            {
+                float top = y, end = r; if (l.Count > 0) { end = PutRight(Speed.Show(l.Typical, l.Unit), 16, true, l.Good ? Ink : Orange, r, y + 1 * u) - 12 * u; if (l.Good) Tick(Green, x, y + 5.5f * u, 13 * u); else Dot(Orange, x + 2 * u, y + 8 * u, 8 * u); } else { end = PutRight("Not yet", 14, false, Ink3, r, y + 2 * u) - 12 * u; Dot(Ink3, x + 2 * u, y + 8 * u, 8 * u); }
+                Put(Fit(l.Name, 15, false, end - x - 21 * u), 15, false, Ink, x + 21 * u, y + 1 * u); y += Tall(15) + 1 * u; Put("Good up to " + Speed.Show(l.Goal, l.Unit) + (l.Count > 1 ? ". Worst " + Speed.Show(l.Worst, l.Unit) : ""), 13, false, Ink3, x + 21 * u, y); y = Math.Max(y + Tall(13) + 6 * u, top + RowTall * u);
+            }
+            Rule(x, y + 2 * u, w); y += 10 * u; return Words("The big number is the usual one. How to see if the game gets slower: switch on its FPS display, then open and close the overlay with " + Settings.KeyName(set.KeyOpen) + ".", 13, false, Ink3, x, y, w, 4) + 4 * u;
         }
         /// <summary>A newer version is there: what is new in it, and the one button.</summary>
         float Ready(Updater up, float x, float y, float w)
@@ -106,16 +120,16 @@ namespace BuildGuide
         {
             float r = x + w, e = r, k = x + 21 * u, top = y; if (!view.IsEmpty && y < view.Bottom && y > view.Top - 60 * u) live = true;
             if (s.Id == "log") e = ButtonRight("log", "Choose", r, y + 2 * u, delegate { host.ChooseLog(); }); else if (s.Id == "pob") e = ButtonRight("pob", "Choose", r, y + 2 * u, delegate { host.ChoosePobFolder(); });
-            else if (s.Id == "talk" && !s.Good && !set.Locked) e = ButtonRight("talk where", "Show me where", r, y + 2 * u, delegate { set.Talk = ""; Open("Now"); });
+            else if (s.Id == "talk" && !s.Good && !Fixed) e = ButtonRight("talk where", "Show me where", r, y + 2 * u, delegate { set.Talk = ""; Open("Now"); });
             else if (s.Id == "look") e = Switch("look", set.Look, r, y, delegate { set.Look = !set.Look; }); else if (s.Id == "file") e = Switch("game file", set.GameFile, r, y, delegate { set.GameFile = !set.GameFile; if (set.GameFile) host.WriteGameFile(); });
             if (s.Good) Tick(Green, x, y + 5.5f * u, 13 * u); else Dot(s.Hint.Length == 0 ? Ink3 : s.Id == "log" || s.Id == "check" || s.Id == "save" ? Orange : Gold, x + 2 * u, y + 8 * u, 8 * u);      // orange: something is wrong. Gold: something he can do once, then more ticks itself
             Put(Fit(s.Name, 15, false, e - k), 15, false, Ink, k, y + 2 * u); y = Words(Big(s.State), 13, false, Ink3, k, y + 2 * u + Tall(15), e - k, 2); if (!s.Good) y = Words(s.Hint, 13, false, Ink2, k, y, w - 21 * u, 3); y = Math.Max(y + 4 * u, top + RowTall * u); if (s.Id != "look" || !set.Look) return y;
             bool ask = false; float left = k; foreach (string[] q in new string[][] { new string[] { "Inventory", "bag" }, new string[] { "Skills", "skills" }, new string[] { "Character", "sheet" }, new string[] { "Tree", "tree" } })
             {
-                string which = q[1]; int key = which == "bag" ? set.KeyBag : which == "skills" ? set.KeySkills : which == "sheet" ? set.KeySheet : set.KeyTree; if (which == "sheet" && key <= 0) continue; bool now = host.AskingKey == which; ask |= now; string t = now ? "Press it" : Settings.KeyName(key);
+                string which = q[1]; int key = which == "bag" ? set.KeyBag : which == "skills" ? set.KeySkills : which == "sheet" ? set.KeySheet : set.KeyTree; if (which == "sheet" && key <= 0 && GameOptions.Last == null) continue; bool now = host.AskingKey == which; ask |= now; string t = now ? "Press it" : Settings.KeyName(key);
                 float label = Measure(q[0], 13.5f, false) + 6 * u; if (k > left && k + label + Measure(t, 13.5f, true) + 26 * u > r) { k = left; y += (ButtonTall + 4) * u; } Put(q[0], 13.5f, false, Ink2, k, y + 5 * u); k += label; k = Button("key " + which, t, k, y, delegate { host.AskKey(now ? "" : which); Redraw(); }) + 7 * u;
             }
-            y = Words(ask ? "Press the key now that you use for it in the game. Esc keeps the old one." : "The keys you use for these windows in the game.", 13, false, Ink3, left, y + (ButtonTall + 3) * u, w - 21 * u, 1) + 5 * u;
+            y = Words(ask ? "Press the key now that you use for it in the game. Esc keeps the old one." : GameOptions.Last != null && GameOptions.Last.Same(set) ? "Read from the game’s settings." : "The keys you use for these windows in the game.", 13, false, Ink3, left, y + (ButtonTall + 3) * u, w - 21 * u, 1) + 5 * u;
             y = Row("Open the Tree page with the game’s tree", "Only when you have points to spend. It goes away again by itself.", left, y, Switch("tree open", set.TreeOpen, r, y, delegate { set.TreeOpen = !set.TreeOpen; }));
             return Row("Keep these pictures, to find mistakes", "At most 30, in the folder “pictures”. They stay on your PC.", left, y, Switch("keep pictures", set.LookKeep, r, y, delegate { set.LookKeep = !set.LookKeep; })) + 3 * u;
         }

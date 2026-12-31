@@ -136,7 +136,7 @@ namespace BuildGuide
             string name = t != null && t.Pick.Length > 0 ? t.Pick : n.NameFor(cls), mark = has ? "You have it" : "You don’t have it"; float right = PutRight(mark, 14, true, has ? Green : Ink3, x + w, y + 4 * u) - 6 * u; if (has) { Tick(Green, right - 12 * u, y + 8 * u, 12 * u); right -= 18 * u; }
             y = Words(name, 19, true, Ink, x, y, right - x - 8 * u, 2); foreach (string s in n.StatsFor(cls)) y = Words(s, 14, false, Ink2, x, y, w, 2); string pick; if (has && me.Picks.TryGetValue(n.Id, out pick)) y = Words("You picked " + pick, 14, true, Ink, x, y, w, 1);
             string when = t == null ? "Not in this build" : "In this build from level " + t.Level + (o != null ? " to " + o.Level + ", then refund it" : ""); y = Words(when, 14, false, t == null ? Orange : Ink2, x, y, w, 1); if (t != null) y = Words(Before(guide.Steps.Find(delegate(Step s) { return s.Take == t; })), 14, false, Ink2, x, y, w, 2); y += 9 * u;
-            if (n.Type != 5 && n.Type != 4 && !set.Locked) { float b = Button("have", has ? "I don’t have it" : "I have it", x, y, delegate { guide.HavePoint(n.Num, !has); Redraw(); }); Button("back", "Back", b, y, delegate { picked = null; Redraw(); }); y += ButtonTall * u; } return y;
+            if (n.Type != 5 && n.Type != 4 && !Fixed) { float b = Button("have", has ? "I don’t have it" : "I have it", x, y, delegate { guide.HavePoint(n.Num, !has); Redraw(); }); Button("back", "Back", b, y, delegate { picked = null; Redraw(); }); y += ButtonTall * u; } return y;
         }
 
         // ---- the map --------------------------------------------------------------------------------------------
@@ -154,7 +154,7 @@ namespace BuildGuide
             }
             else Marks();
             using (Pen p = new Pen(Line, 1)) if (paint) g.DrawRectangle(p, (int)map.X, (int)map.Y, (int)map.Width, (int)map.Height);
-            if (set.Locked) return; float b = map.Right - 36 * u; Button("nearer", "+", b, map.Y + 7 * u, 28 * u, delegate { Zoom(120, Middle()); }); Button("farther", "–", b, map.Y + 40 * u, 28 * u, delegate { Zoom(-120, Middle()); });
+            if (Fixed) return; float b = map.Right - 36 * u; Button("nearer", "+", b, map.Y + 7 * u, 28 * u, delegate { Zoom(120, Middle()); }); Button("farther", "–", b, map.Y + 40 * u, 28 * u, delegate { Zoom(-120, Middle()); });
             if (!follow && coming.Count > 0) Button("home", "To the next point", map.X + 8 * u, map.Y + 7 * u, delegate { follow = fitted = true; picked = null; Redraw(); });
         }
         Point Middle() { return new Point((int)(map.X + map.Width / 2), (int)(map.Y + map.Height / 2)); }

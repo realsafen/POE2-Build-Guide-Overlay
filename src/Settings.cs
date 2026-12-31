@@ -17,7 +17,10 @@ namespace BuildGuide
         public int X = int.MinValue, Y = int.MinValue, PopX = int.MinValue, PopY = int.MinValue;
         public bool Pops = true, PopSound, PopTown; public int PopSeconds = 9;
         public string Build = "", Character = "", LogFile = "", PobFolder = ""; public bool WithWindows, ItemCheck = true, GameFile = true;       // GameFile: keep the game's own .build file up to date
-        public bool Look = true, LookKeep; public int KeyBag = 'I', KeySkills = 'G', KeySheet = 'C', KeyTree = 'P';      // Look: one picture of the game when he opens or closes one of these four windows. The keys are the game's own. LookKeep: keep those windows as pictures in the folder "pictures", to find mistakes
+        public bool Look = true, LookKeep; public int KeyBag = 'I', KeySkills = 'G', KeySheet = 'C', KeyTree = 'P', KeyShut;      // KeyShut: closes all windows of the game, like Esc. Look: one picture of the game when he opens or closes one of these four windows. The keys are the game's own. LookKeep: keep those windows as pictures in the folder "pictures", to find mistakes
+        public string GameKeys = "";                                // the same keys as the game's settings file named them last. Only when that changes, they are taken over again
+        public string HoldKey = "Ctrl";                             // while it is held over the locked overlay, its buttons work: "Ctrl", "Alt", "Shift" or "Off"
+        public int HoldBit { get { return HoldKey == "Ctrl" ? Ctrl : HoldKey == "Alt" ? Alt : HoldKey == "Shift" ? Shift : 0; } }
         public bool TreeOpen = true, Tips = true;      // TreeOpen: the Tree page comes up by itself with the game's passive tree, when there are points to spend. Tips: pop-ups about quest items and things not to miss in an area
         public string Talk = "";       // his answer on the first page, about the game's option "Output Dialogue To Chat": "" not asked yet, "later", or "done" and when
         public bool TalkDone { get { return Talk.StartsWith("done", StringComparison.Ordinal); } }
@@ -36,7 +39,7 @@ namespace BuildGuide
         {
             int i; float d; if (f.FieldType == typeof(string)) f.SetValue(this, v); else if (f.FieldType == typeof(bool)) { if (v == "yes" || v == "no") f.SetValue(this, v == "yes"); }
             else if (f.FieldType == typeof(float)) { if (float.TryParse(v, NumberStyles.Float, En, out d)) f.SetValue(this, d); }
-            else if (f.Name.StartsWith("Key", StringComparison.Ordinal)) { i = KeyFrom(v); if (i > 0) f.SetValue(this, i); } else if (int.TryParse(v, NumberStyles.Integer, En, out i)) f.SetValue(this, i);
+            else if (f.Name.StartsWith("Key", StringComparison.Ordinal)) { i = KeyFrom(v); if (i > 0 || v == "0" && f.Name != "KeyOpen") f.SetValue(this, i); } else if (int.TryParse(v, NumberStyles.Integer, En, out i)) f.SetValue(this, i);
         }
         string Get(FieldInfo f)
         {

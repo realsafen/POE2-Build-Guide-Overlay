@@ -23,6 +23,8 @@ KEYS (all can be changed under Settings)
 
 F5              open and close
 Ctrl+F5         lock: clicks go through to the game. Again: unlock, drag it, change its size
+hold Ctrl       with the mouse on the locked overlay: its buttons work while you hold it
+                (Settings, Window: Ctrl, Alt, Shift or off)
 Shift+F5        the step is done, or: I wear this item now
 Ctrl+Shift+F5   small view (next step) or big view (Now, Tree, Gear, Gems, Settings)
 Ctrl+C          on an item in the game: wear it, keep the old one, or save it for later
@@ -46,6 +48,9 @@ WHAT IT LEARNS BY ITSELF
   also for ascendancy points and attributes (+5).
 * The Tree page comes up by itself with the game's passive tree while you have points to
   spend. Settings has a switch for it, and one for the tips about areas and quest items.
+* Your own keys for these windows, and whether "Output Dialogue To Chat" is on: from the
+  game's settings file. It reads only these lines and never changes that file.
+* Settings, "Speed" shows how fast it is on your PC.
 * Settings, "What I see" shows how fresh all that is, and what you can do.
 * Something wrong? A point: click it in the Tree tab. A step: tab Now, "All", "Not done".
 * Next points on the game's own tree: pick "Build Guide <your character>" once in the build

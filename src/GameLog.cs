@@ -15,7 +15,11 @@ namespace BuildGuide
     /// </summary>
     sealed class GameLog : IDisposable
     {
-        const int Poll = 50, Block = 1 << 20;            // look for new lines every 50 ms, read 1 MB at a time
+        const int Block = 1 << 20;            // read 1 MB at a time
+        /// <summary>So many milliseconds between two looks for new lines: 50 while he plays, more when nobody needs them that fast.</summary>
+        public int Poll { get { return poll; } set { poll = value; } } volatile int poll = 50;
+        /// <summary>For how long nobody had looked when the newest lines were found: they are at most that much older.</summary>
+        public double Gap { get { return gap; } } double gap; long lookedAt = System.Diagnostics.Stopwatch.GetTimestamp();
         public GameLog(string path, long from) { Path = path; position = Math.Max(0, from); }       // from: where to go on reading (bytes), 0 = from the beginning
         public readonly string Path; public long Position { get { return Interlocked.Read(ref position); } }       // everything before it has been handed out
         /// <summary>"" when all is well, otherwise what is wrong in one short sentence.</summary>
@@ -70,7 +74,7 @@ namespace BuildGuide
             if (at > 0 && !heard && silent == 0) LookBack(f, at, b); DateTime changed = DateTime.UtcNow, looked = changed;
             while (!stop)
             {
-                long size = f.Length;
+                long size = f.Length; gap = Speed.Since(lookedAt); lookedAt = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (size == end)
                 {
                     live = true; if (!caught) { if (unknown != null) unknown.Save(true); Caught(); } if (++quiet % 10 == 0 && !File.Exists(Path) || quiet % 40 == 0 && !Same()) { position = end = 0; return; }      // deleted: Windows may only let a new one be made once nobody holds the old one

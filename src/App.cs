@@ -27,8 +27,8 @@ namespace BuildGuide
             set = new Settings(Program.Folder); set.Version = Program.Version; if (!Program.Quiet) set.Up = true; set.Save(); rings = set.PopSound; Guide.Tips = set.Tips; if (set.WithWindows) Autostart(); overlay = new Overlay(this); pops = new PopWindow(this); IntPtr h = overlay.Handle; h = pops.Handle; ui = SynchronizationContext.Current; Journal.Diary = Program.Say;
             updates = new Updater(Program.Folder, OnWindow); updates.SetSource(set.UpdateFrom); updates.Changed += overlay.Redraw; updates.CloseWanted += Quit;
             string screens = ""; foreach (Screen x in Screen.AllScreens) screens += " " + x.Bounds.Width + "x" + x.Bounds.Height + "@" + x.Bounds.X + "," + x.Bounds.Y + (x.Primary ? "*" : ""); Program.Say("start " + Program.Version + " on " + DateTime.Now.ToString("yyyy-MM-dd") + ", administrator " + (Native.WeAreAdmin() ? "yes" : "no") + ", screens" + screens);
-            if (!Program.Quiet) { fresh = true; Open(true); } tray = new NotifyIcon(); tray.Icon = Picture(SystemInformation.SmallIconSize); tray.Text = "Build Guide"; tray.ContextMenuStrip = Menu(); tray.DoubleClick += delegate { Open(true); }; tray.Visible = true; MenuTexts();
-            keys = new KeyWatch(set); keys.Pressed += delegate(string which) { OnWindow(delegate { Key(which); }); }; keys.Copied += delegate { Point p = keys.CopiedAt; bool bag = keys.Open(KeyWatch.Bag); Behind("clipboard", delegate { ReadItem(p, bag); }); }; keys.Taken += delegate(int key) { OnWindow(delegate { NewKey(key); }); }; keys.Due += Due; keys.TreeShut += delegate { OnWindow(TreeGone); }; own = new IntPtr[] { overlay.Handle, pops.Handle, IntPtr.Zero }; keys.Start();
+            if (!Program.Quiet) { fresh = true; Open(true); Speed.Add(Speed.Start, Speed.Age()); } tray = new NotifyIcon(); tray.Icon = Picture(SystemInformation.SmallIconSize); tray.Text = "Build Guide"; tray.ContextMenuStrip = Menu(); tray.DoubleClick += delegate { Open(true); }; tray.Visible = true; MenuTexts();
+            keys = new KeyWatch(set); keys.Pressed += delegate(string which) { OnWindow(delegate { Key(which); }); }; keys.Copied += delegate { Point p = keys.CopiedAt; bool bag = keys.Open(KeyWatch.Bag); Behind("clipboard", delegate { ReadItem(p, bag); }); }; keys.Taken += delegate(int key) { OnWindow(delegate { NewKey(key); }); }; keys.Due += Due; keys.TreeShut += delegate { OnWindow(TreeGone); }; keys.Moved += delegate { OnWindow(delegate { hurry = Clock + 0.35; Beat(); }); }; keys.Holds += delegate { OnWindow(delegate { overlay.Hold(keys.Holding); }); }; own = new IntPtr[] { overlay.Handle, pops.Handle, IntPtr.Zero }; keys.Start();
             pob.Found += delegate(string file, DateTime at, PobFile f, bool fresh) { OnWindow(delegate { FromPob(file, at, f, fresh); }); }; beat.Interval = 100; beat.Tick += delegate { Program.Try(Beat); }; beat.Start();
             Behind("signals", delegate { WaitHandle[] w = { show, leave }; while (WaitHandle.WaitAny(w) == 0) OnWindow(delegate { Open(true); }); OnWindow(Quit); }); Behind("load", Load);
         }
@@ -39,9 +39,19 @@ namespace BuildGuide
         /// <summary>In the background: builds, characters and what the program knows about the game. The overlay is already on the screen.</summary>
         void Load()
         {
-            Pob.Documents = Program.Documents; Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf("");
+            Pob.Documents = Program.Documents; Program.Try(Options); Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf("");
             OnWindow(delegate { shelf = s; roster = r; roster.CurrentChanged += delegate { if (looking) Nobody.Marks.Clear(); looking = false; Choose(true); }; Program.Say("loaded: " + s.All.Count + " builds, " + r.All.Count + " characters"); FindLog(); }); Game.Gem(""); Game.Base(""); if (set.Look) { Look.Load(); using (Bitmap b = new Bitmap(800, 600)) Look.Read(b, null); } Clean();      // so that the first real look is quick. What was only needed for unpacking goes at once
         }
+
+        // ---- the game's settings ----------------------------------------------------------------------------------
+        string optionsFile; DateTime optionsAt;      // the file and its time when it was read last
+        /// <summary>In the background. Reads the file when it is new or has changed: his keys for the four windows, and the dialogue option.</summary>
+        void Options()
+        {
+            string f = optionsFile ?? GameOptions.Find(); if (f == null || !File.Exists(f)) { optionsFile = null; return; } DateTime t = File.GetLastWriteTimeUtc(f); if (f == optionsFile && t == optionsAt) return; GameOptions o; try { o = GameOptions.Read(f); } catch (IOException) { return; }      // the game writes it right now: next time
+            optionsFile = f; optionsAt = t; OnWindow(delegate { GameOptions.Last = o; Program.Say("game settings | " + o); Adopt(); });
+        }
+        void Adopt() { GameOptions o = GameOptions.Last; string was = set.GameKeys; if (o == null) return; bool news = o.Into(set); if (was != set.GameKeys) set.Save(); if (news && was.Length > 0) overlay.Say("I took over your new keys from the game", Tone.Good, 5); overlay.Redraw(); }
 
         // ---- the game's log -------------------------------------------------------------------------------------
         const string Reading = "Reading the log"; string logState = Reading, logWanted = ""; bool searching, caught; double searchedAt, followedAt;      // caught: the old part is read, from here on everything happens now
@@ -69,10 +79,11 @@ namespace BuildGuide
         }
         void SayLog(string s) { if (logState == s) return; logState = s; if (s.Length > 0 && s != Reading) Program.Say("log: " + s); overlay.Redraw(); }
 
-        sealed class Batch { public List<LogLine> Lines; public bool Live; public int At; }           // Lines null: the old part is done
+        sealed class Batch { public List<LogLine> Lines; public bool Live; public int At; public long Came; public double Older; }           // Lines null: the old part is done
         readonly Queue<Batch> batches = new Queue<Batch>(); bool pumping;
         /// <summary>On the log's thread.</summary>
-        void Enqueue(List<LogLine> x, bool live) { Batch b = new Batch(); b.Lines = x; b.Live = live; lock (batches) { batches.Enqueue(b); if (pumping) return; pumping = true; } OnWindow(Pump); }
+        void Enqueue(List<LogLine> x, bool live) { Batch b = new Batch(); b.Lines = x; b.Live = live; b.Came = Stopwatch.GetTimestamp(); b.Older = log == null ? 0 : log.Gap; lock (batches) { batches.Enqueue(b); if (pumping) return; pumping = true; } OnWindow(Pump); }
+        Batch newest;                                              // the lines that are being worked on right now, when the game has just written them
         /// <summary>Takes the lines in small portions, so that F5 and the pop-ups never wait for a long log.</summary>
         void Pump()
         {
@@ -80,8 +91,8 @@ namespace BuildGuide
             while (true)
             {
                 Batch b; lock (batches) { if (batches.Count == 0) { pumping = false; return; } b = batches.Peek(); }
-                if (b.Lines != null) while (b.At < b.Lines.Count) { LogLine l = b.Lines[b.At++]; Program.Try(delegate { Take(l, b.Live); }); if (w.ElapsedMilliseconds >= 12) { OnWindow(Pump); return; } }
-                lock (batches) batches.Dequeue(); if (b.Lines == null) Program.Try(Caught); else { dirty = true; if (caught && guide != null) Program.Try(guide.Beat); }
+                newest = b.Live && caught ? b : null; if (b.Lines != null) while (b.At < b.Lines.Count) { LogLine l = b.Lines[b.At++]; Program.Try(delegate { Take(l, b.Live); }); if (w.ElapsedMilliseconds >= 12) { newest = null; OnWindow(Pump); return; } }
+                lock (batches) batches.Dequeue(); if (b.Lines == null) Program.Try(Caught); else { dirty = true; if (caught && guide != null) Program.Try(guide.Beat); } newest = null;
             }
         }
         void Take(LogLine l, bool live)
@@ -94,7 +105,7 @@ namespace BuildGuide
         static string Name(Character c) { return (c.Mine ? c.Name : "?") + " " + c.Class + " level " + c.Level; }
         void Caught()
         {
-            caught = true; set.Save(); if (log != null) Program.Say(log.Report()); OnlineOrNot(); if (updates.JustUpdated && !welcomed) { welcomed = true; overlay.Say(updates.State, Tone.Good, 8); } if (log != null) SayLog(log.State); foreach (Character c in roster.All) if (c != roster.Current && c.Mine && roster.LinesOf(c).Count > 0) { Build b = BuildOf(c); if (b != null && Game.BaseClass(c.Class) == b.Class) Make(b, c); }      // the others too: at the next start the old lines aren't read again
+            if (!caught && !Program.Quiet && Clock < 60) Speed.Add(Speed.Ready, Speed.Age()); caught = true; set.Save(); if (log != null) Program.Say(log.Report()); OnlineOrNot(); if (updates.JustUpdated && !welcomed) { welcomed = true; overlay.Say(updates.State, Tone.Good, 8); } if (log != null) SayLog(log.State); foreach (Character c in roster.All) if (c != roster.Current && c.Mine && roster.LinesOf(c).Count > 0) { Build b = BuildOf(c); if (b != null && Game.BaseClass(c.Class) == b.Class) Make(b, c); }      // the others too: at the next start the old lines aren't read again
             Choose(false); if (!watching) { watching = true; pob.Use(PobFolder()); pob.Start(); } overlay.Redraw();
         }
         bool watching, welcomed;
@@ -136,20 +147,22 @@ namespace BuildGuide
         /// <summary>Has another one come on the screen? The diary and the sound go with it, once: one that made room for an answer comes back later.</summary>
         void Shown()
         {
-            pops.Tick(); Popup p = pops.Showing; if (p == showing) return; showing = p; if (p == null || !told.Add(p)) return; List<string> l = new List<string>(); foreach (PopLine x in p.Lines) l.Add(x.Text); Program.Say("popup " + p.Id + " | " + p.Title + " | " + string.Join(" ; ", l.ToArray())); if (set.PopSound && !p.Now) Program.Try(Ding.Play);
+            pops.Tick(); Popup p = pops.Showing; if (p == showing) return; showing = p; if (p == null || !told.Add(p)) return; if (newest != null && !p.Now) Speed.Add(Speed.Pop, newest.Older + Speed.Since(newest.Came)); List<string> l = new List<string>(); foreach (PopLine x in p.Lines) l.Add(x.Text); Program.Say("popup " + p.Id + " | " + p.Title + " | " + string.Join(" ; ", l.ToArray())); if (set.PopSound && !p.Now) Program.Try(Ding.Play);
         }
         static Popup Short(string id, string title, Tone tone, params string[] lines) { Popup p = new Popup(); p.Id = id; p.Title = title; p.Tone = tone; p.Now = true; foreach (string s in lines) if (s.Length > 0) p.Lines.Add(new PopLine(Kind.Item, s, "", null)); return p; }
         /// <summary>A short answer to a key or a click: in the overlay, or as a pop-up while that is closed.</summary>
         void Answer(string text, Tone tone) { if (overlay.Up) overlay.Say(text, tone, 4); else { Popup p = Short("answer", text, tone); p.Seconds = 3; PopUp(p); } }
 
         // ---- ten times a second ----------------------------------------------------------------------------------
-        double topAt, gameAt, savedAt, drawnAt, unseenAt; bool dirty, fresh, called, hides; IntPtr game, calledAt;
+        double topAt, gameAt, savedAt, drawnAt, unseenAt, hurry, optionsLook, sampleAt = 20, sayAt = 600; bool dirty, fresh, called, hides; IntPtr game, calledAt;
         void Beat()
         {
             double now = Clock; IntPtr f = Native.Front(); if (f != game && Native.IsGame(f)) GameIs(f); else if (now - gameAt > 1) { gameAt = now; if (!Native.IsGame(game)) GameIs(Native.FindGame()); }
             Program.Try(Compare); if (guide != null) Program.Try(guide.Beat); Ready(); Tidy(now); Visible(f, now); if (asking.Length > 0 && (now - askedAt > 12 || !overlay.Up)) AskKey("");      // he went on playing instead
             Release(); Shown(); if (now - topAt > 2) { topAt = now; if (overlay.Up && !Native.IsOurs(f)) overlay.KeepOnTop(); } if (now - drawnAt > 30) { drawnAt = now; overlay.Redraw(); }      // "3 minutes ago" gets older too
             if (caught && log == null && now - searchedAt > 3) FindLog(); if (log != null && (caught || log.State.Length > 0)) { SayLog(log.State); if (!caught && now - followedAt > 5) Caught(); } if (dirty && now - savedAt > 1) { dirty = false; savedAt = now; Save(); } if (fileDue && now - wroteAt > 3) WriteFile(false);
+            overlay.Hold(keys.Holding); if (now - optionsLook > 20) { optionsLook = now; if (shelf != null) eye.Do(Options); } if (now > sampleAt) { sampleAt = now + 10; Speed.Sample(); } if (now > sayAt) { sayAt = now + 1800; Program.Say("speed | " + Speed.Text(" | ")); }
+            bool plays = f == game && game != IntPtr.Zero; if (log != null) log.Poll = plays || !caught ? 50 : game != IntPtr.Zero ? 200 : 500; int pause = now < hurry ? 40 : plays || overlay.Up || pops.Up ? 100 : 250; if (beat.Interval != pause) beat.Interval = pause;      // a window that comes to the front wakes it at once
         }
         void Save() { if (roster != null) roster.SaveAll(); if (nobody != null && !looking && nobody.Marks.Count > 0) Settings.Write(Path.Combine(Program.Folder, "by hand.json"), nobody.Write()); }
         void GameIs(IntPtr g)
@@ -166,7 +179,7 @@ namespace BuildGuide
         void Appear(bool on) { overlay.Appear(on); Program.Say(on ? "overlay up" : "overlay away"); }
         void Visible(IntPtr front, double now)
         {
-            if (called && front != calledAt) called = false; if (front == game && game != IntPtr.Zero) fresh = false; if (fresh || called || Belongs(front)) unseenAt = now; bool on = (set.Up || overlay.Visiting) && now - unseenAt < 0.4; if (on != overlay.Up) Appear(on);
+            if (called && front != calledAt) called = false; if (front == game && game != IntPtr.Zero) fresh = false; if (fresh || called || Belongs(front)) unseenAt = now; bool on = (set.Up || overlay.Visiting) && now - unseenAt < 0.2; if (on != overlay.Up) Appear(on);
         }
         bool Belongs(IntPtr front)
         {
@@ -245,7 +258,7 @@ namespace BuildGuide
         void Shoot(Tap t)
         {
             Rectangle a = Native.AreaOf(t.Game); if (a.IsEmpty) { t.Lost = "the game's window is gone"; return; } if (t.Later) own[2] = Native.FindWindow(null, "Party DPS"); Film f = Interlocked.Exchange(ref spare, null); if (f != null && (f.W != a.Width || f.H != a.Height)) { f.Dispose(); f = null; } if (f == null) f = new Film(a.Width, a.Height);
-            t.After = t.Age; bool ok = f.Take(a, t.Later ? new Rectangle(0, 0, a.Width, a.Height) : Part(t.Windows, a.Size), own); t.Took = t.Age - t.After; t.Taken = DateTime.Now; t.No = Interlocked.Increment(ref taken); Program.Say("picture " + t.No + " " + t.Key + " " + t.What); if (ok) t.Film = f; else { f.Dispose(); t.Lost = "Windows didn't give it"; }
+            t.After = t.Age; bool ok = f.Take(a, t.Later ? new Rectangle(0, 0, a.Width, a.Height) : Part(t.Windows, a.Size), own); t.Took = t.Age - t.After; if (ok) Speed.Add(Speed.Shot, t.Took); t.Taken = DateTime.Now; t.No = Interlocked.Increment(ref taken); Program.Say("picture " + t.No + " " + t.Key + " " + t.What); if (ok) t.Film = f; else { f.Dispose(); t.Lost = "Windows didn't give it"; }
         }
         /// <summary>Where these windows stand: the inventory on the right, skills and character on the left, and of the tree the strip at the top with its title and the points.</summary>
         static volatile bool wholeTree = true;      // his points are to be read too. Not when all of them are known and nothing has changed since: then the strip with the points to spend is enough
@@ -266,7 +279,7 @@ namespace BuildGuide
             brain.Do(delegate
             {
                 Seen s = null; double ms = 0; StringBuilder log = new StringBuilder(); Size z = new Size(t.Film.W, t.Film.H);
-                try { using (Bitmap b = t.Film.Ready(Part(KeyWatch.Bag, z), Part(KeyWatch.Skills, z), new Rectangle(0, 0, z.Width, (int)(z.Height * 0.778)))) { Stopwatch w = Stopwatch.StartNew(); s = Look.Read(b, wanted, log); ms = w.Elapsed.TotalMilliseconds; if (keep && (s.Window.Length > 0 || t.What == "opens")) Look.Study(b, Path.Combine(Program.Folder, "pictures")); } }
+                try { using (Bitmap b = t.Film.Ready(Part(KeyWatch.Bag, z), Part(KeyWatch.Skills, z), new Rectangle(0, 0, z.Width, (int)(z.Height * 0.778)))) { Stopwatch w = Stopwatch.StartNew(); s = Look.Read(b, wanted, log); ms = w.Elapsed.TotalMilliseconds; if (s.Window.Length > 0) Speed.Add(s.Window == "tree" ? Speed.Tree : Speed.Read, ms); if (keep && (s.Window.Length > 0 || t.What == "opens")) Look.Study(b, Path.Combine(Program.Folder, "pictures")); } }
                 finally { Keep(t.Film); t.Film = null; string doubt = s == null ? "" : Doubt(t, s, log); OnWindow(delegate { if (s != null && guide != null && guide.Me == me) Saw(t, s, ms, doubt); }); }
             });
         }
@@ -437,7 +450,7 @@ namespace BuildGuide
         bool inRun, rings;
         public void SettingsChanged()
         {
-            if (set.PopSound != rings) { rings = set.PopSound; if (rings) Program.Try(Ding.Play); } set.Save(); Guide.Tips = set.Tips; Ready(); if (log != null) log.TalkSince = set.TalkAt; OnlineOrNot(); overlay.ApplyLock(); MenuTexts(); if (set.Up != overlay.Up && set.Up) Open(true); if (set.LogFile != logWanted) { logWanted = set.LogFile; searchedAt = -10; FindLog(); } pob.Use(PobFolder()); if (set.WithWindows != inRun) Autostart(); if (set.GameFile && written.Length == 0) fileDue = true; if (!set.Pops) waiting.Clear(); overlay.Redraw();
+            if (set.PopSound != rings) { rings = set.PopSound; if (rings) Program.Try(Ding.Play); } Adopt(); set.Save(); Guide.Tips = set.Tips; Ready(); if (log != null) log.TalkSince = set.TalkAt; OnlineOrNot(); overlay.ApplyLock(); MenuTexts(); if (set.Up != overlay.Up && set.Up) Open(true); if (set.LogFile != logWanted) { logWanted = set.LogFile; searchedAt = -10; FindLog(); } pob.Use(PobFolder()); if (set.WithWindows != inRun) Autostart(); if (set.GameFile && written.Length == 0) fileDue = true; if (!set.Pops) waiting.Clear(); overlay.Redraw();
         }
         /// <summary>One entry for this user, no administrator needed. Started that way the program stays out of sight until the game is open.</summary>
         void Autostart()
@@ -467,7 +480,7 @@ namespace BuildGuide
                 DateTime at = log == null ? DateTime.MinValue : log.LastLineAt; if (log != null && at == DateTime.MinValue && File.Exists(log.Path)) at = File.GetLastWriteTime(log.Path); string last = at == DateTime.MinValue ? "No line yet" : "Last line " + Ago(at);
                 add("log", "The game’s log", LogState.Length == 0 && plays, LogState == Reading ? Reading : plays ? last : "The game isn't open. " + last, LogState == Reading ? "" : LogState);
                 if (caught && log != null) add("check", "Double check", roster.CheckedAt != DateTime.MinValue && roster.Doubt.Length == 0, roster.CheckedAt == DateTime.MinValue ? "Not yet" : roster.CheckSaid + ", " + Ago(roster.CheckedAt), roster.Doubt);
-                const string Where = "“Output Dialogue To Chat” in the game: Options, UI, near the bottom."; if (log != null) add("talk", "What people say", log.TalkOn, log.TalkOn ? "On" : log.TalkOff ? "Off: nobody’s words reach the log" : set.TalkDone ? "You switched it on. Nobody has spoken yet" : "Nobody has spoken yet", log.TalkOff && set.TalkDone ? "Look again, was it saved? " + Where : log.TalkOff ? "Switch on " + Where + " Then most quests tick themselves." : set.TalkDone ? "" : "Is this on? " + Where + " Then most quests tick themselves.");
+                const string Where = "“Output Dialogue To Chat” in the game: Options, UI, near the bottom."; bool said = GameOptions.Last != null && GameOptions.Last.Talk == 1, off = GameOptions.Last != null && GameOptions.Last.Talk == 0; if (log != null) add("talk", "What people say", log.TalkOn || said, log.TalkOn || said ? "On" : off ? "Off in the game’s settings" : log.TalkOff ? "Off: nobody’s words reach the log" : set.TalkDone ? "You switched it on. Nobody has spoken yet" : "Nobody has spoken yet", off && !set.TalkDone ? "Switch on " + Where + " Then most quests tick themselves." : set.TalkDone && (log.TalkOff || off && optionsAt.ToLocalTime() > set.TalkAt) ? "Look again, was it saved? " + Where : log.TalkOff ? "Switch on " + Where + " Then most quests tick themselves." : set.TalkDone ? "" : "Is this on? " + Where + " Then most quests tick themselves.");
                 add("look", "Your game windows", set.Look && me != null && me.WornAt != DateTime.MinValue && me.SkillsAt != DateTime.MinValue, !set.Look ? "Off" : WhatSeen(me), !set.Look ? "Switch on “Look at my game windows”, then gear, gems and points tick themselves." : me == null || me.WornAt == DateTime.MinValue ? Once(0, "inventory", set.KeyBag, "gear ticks itself") : Once(1, "skills window", set.KeySkills, "gems tick themselves"));
                 add("pob", "Path of Building", me != null && me.PobFile.Length > 0, PobState, "You don’t need it. If you have it anyway: its Import button brings everything at once.");
                 bool there = fileState.StartsWith("written", StringComparison.Ordinal), picked = there && string.Equals(written, set.Picked, StringComparison.OrdinalIgnoreCase); add("file", "Points on the game’s tree", set.GameFile && picked, GameFileState, !set.GameFile ? "" : there ? "Pick “" + Path.GetFileNameWithoutExtension(written) + "” once in the game’s passive tree, then it marks your next points." : "");
@@ -480,7 +493,7 @@ namespace BuildGuide
             if (me == null) return "Nothing seen yet"; DateTime sheet = DateTime.MinValue; Known k; foreach (string x in new string[] { "str", "dex", "int", "fire", "cold", "lightning", "chaos" }) if (me.Stats.TryGetValue(x, out k) && k.From == Sources.Screen && k.At > sheet) sheet = k.At; DateTime[] at = { me.WornAt, me.SkillsAt, sheet, me.TreeAt }; string[] name = { "inventory", "skills", "character", "tree" };
             List<string> yes = new List<string>(), no = new List<string>(); for (int i = 0; i < 4; i++) if (at[i] == DateTime.MinValue) no.Add(name[i]); else yes.Add(name[i] + " " + Ago(at[i])); if (yes.Count == 0) return "Nothing seen yet"; string s = string.Join(", ", yes.ToArray()); return char.ToUpperInvariant(s[0]) + s.Substring(1) + (no.Count > 0 ? ". Not yet: " + string.Join(", ", no.ToArray()) : "");
         }
-        string Once(int window, string name, int key, string then) { return missed[window] > 1 ? "You pressed " + Settings.KeyName(key) + ", but no " + name + " was seen. Choose your own key for it in Settings." : "Press " + Settings.KeyName(key) + " in the game once, then " + then + "."; }
+        string Once(int window, string name, int key, string then) { return key <= 0 ? "The game has no key for your " + name + ". Give it one in the game’s options." : missed[window] > 1 ? "You pressed " + Settings.KeyName(key) + ", but no " + name + " was seen. Choose your own key for it in Settings." : "Press " + Settings.KeyName(key) + " in the game once, then " + then + "."; }
         public string LogState { get { return hides ? "PoE2 runs as administrator, so Windows hides its keys from this program. Start PoE2 the normal way." : logState; } }
         /// <summary>"": nobody yet, only to look at a build.</summary>
         public void UseCharacter(string name) { if (!caught) return; looking = name.Length == 0; if (!looking) roster.Use(name); Choose(false); }
@@ -489,7 +502,7 @@ namespace BuildGuide
         bool leaving;
         public void Quit()
         {
-            if (leaving) return; leaving = true; Program.Say("quit"); beat.Stop(); set.Save(); Program.Try(Save); keys.Stop(); pob.Stop(); if (log != null) { Program.Say(log.Report()); log.Dispose(); } if (roster != null) Program.Try(roster.Finish); tray.Visible = false; tray.Dispose(); ExitThread();
+            if (leaving) return; leaving = true; Program.Say("quit"); Program.Say("speed | " + Speed.Text(" | ")); beat.Stop(); set.Save(); Program.Try(Save); keys.Stop(); pob.Stop(); if (log != null) { Program.Say(log.Report()); log.Dispose(); } if (roster != null) Program.Try(roster.Finish); tray.Visible = false; tray.Dispose(); ExitThread();
         }
     }
 

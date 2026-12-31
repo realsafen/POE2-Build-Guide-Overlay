@@ -20,18 +20,25 @@ namespace BuildGuide
         public Overlay(IHost host) : base(host, "Build Guide") { later.Tick += delegate { later.Stop(); Redraw(); }; settle.Interval = 700; settle.Tick += delegate { settle.Stop(); set.Size = wanted; wanted = 0; host.SettingsChanged(); Redraw(); }; }
 
         /// <summary>On screen or not. Never takes the keyboard.</summary>
-        public void Appear(bool on) { Up = on; hover = ""; if (on) { Forget(); ApplyLock(); } Native.ShowQuietly(Handle, on); }
+        public void Appear(bool on) { Up = on; held = false; hover = ""; if (on) { Forget(); ApplyLock(); } Native.ShowQuietly(Handle, on); }
         /// <summary>Set.Locked changed. Locked means that every click goes to the game.</summary>
         public void ApplyLock()
         {
-            hover = ""; if (set.Locked != locked) { locked = set.Locked; said = null; if (locked) { Say(Settings.KeyName(set.KeyLock) + " unlocks it again", Tone.Info, 6); return; } } Redraw();
+            hover = ""; if (set.Locked != locked) { locked = set.Locked; said = null; if (locked) { Say((set.HoldBit != 0 ? "Hold " + set.HoldKey + " over it to click. " : "") + Settings.KeyName(set.KeyLock) + " unlocks it", Tone.Info, 6); return; } } Redraw();
+        }
+        bool held;                                                 // locked, but he holds the key for its buttons with the mouse on it: as long as that lasts it takes clicks
+        protected override bool Fixed { get { return set.Locked && !held; } }
+        /// <summary>key: the key for it is held. Counts only with the mouse on the overlay, so a fight next to it is never disturbed. A click that has begun is finished first.</summary>
+        public void Hold(bool key)
+        {
+            bool on = key && set.Locked && Up && Bounds.Contains(Native.Mouse()); if (on == held || held && Capture) return; held = on; hover = ""; Redraw(); if (!on) return; mouse = PointToClient(Native.Mouse()); Zone z = At(mouse); hover = z == null ? " " : z.Name; Redraw();
         }
         /// <summary>One short line in the overlay: "Copied. Paste it on the trade site."</summary>
         public void Say(string text, Tone tone, double seconds) { said = text; saidTone = tone; saidUntil = clock.Elapsed.TotalSeconds + seconds; Redraw(); }
         /// <summary>Something changed. Cheap to call often: nothing is painted when the picture would be the same.</summary>
         public void Redraw()
         {
-            if (!Up) return; Draw(); if (set.Locked != through) { through = set.Locked; Native.SetClickThrough(Handle, through); }
+            if (!Up) return; Draw(); if (Fixed != through) { through = Fixed; Native.SetClickThrough(Handle, through); }
             double left = saidUntil - clock.Elapsed.TotalSeconds; later.Stop(); if (said != null && left <= 0) said = null; later.Interval = said != null ? (int)(left * 1000) + 20 : live ? 1000 : 20000; later.Start();      // the slow look keeps "5 minutes ago" right
         }
         public void KeepOnTop() { Native.KeepOnTop(Handle); }
@@ -116,11 +123,11 @@ namespace BuildGuide
         protected override float Compose()
         {
             view = RectangleF.Empty; float y = Header(), h;
-            if (!Full || set.Locked && asking) h = asking ? Ask(y + 2 * u) : Small(y);
+            if (!Full || Fixed && asking) h = asking ? Ask(y + 2 * u) : Small(y);
             else
             {
-                if (!set.Locked) y = TabRow(y);
-                if (Tab == "Settings" && !set.Locked) h = Setup(y); else if (asking) h = Ask(y + 8 * u); else if (Tab == "Tree") h = TreeTab(y); else if (Tab == "Gear") h = GearTab(y); else if (Tab == "Gems") h = GemTab(y); else h = NowTab(y);
+                if (!Fixed) y = TabRow(y);
+                if (Tab == "Settings" && !Fixed) h = Setup(y); else if (asking) h = Ask(y + 8 * u); else if (Tab == "Tree") h = TreeTab(y); else if (Tab == "Gear") h = GearTab(y); else if (Tab == "Gems") h = GemTab(y); else h = NowTab(y);
             }
             h += 10 * u; if (!set.Locked) Grip(h); return h;
         }
@@ -129,15 +136,15 @@ namespace BuildGuide
         float Header()
         {
             string t = Where(); Color c = Ink2; float right = (Broad - 8) * u, x = Pad * u; bool news = said != null && clock.Elapsed.TotalSeconds < saidUntil;
-            if (!set.Locked)
+            if (!Fixed)
             {
                 right = Sign(right, "hide", delegate { host.Hide(); }); right = Sign(right, "lock", delegate { set.Locked = !set.Locked; host.SettingsChanged(); ApplyLock(); });
                 right = Sign(right, "big", Flip); if (host.Updater != null && host.Updater.New.Length > 0) right = Sign(right, "update", delegate { Open("Settings"); });
-                if (hover == "hide") t = "Hide. " + Settings.KeyName(set.KeyOpen) + " brings it back"; if (hover == "lock") t = "Lock: clicks go to the game"; if (hover == "big") t = Full ? "Small view" : "Big view"; if (hover == "update") t = "Version " + host.Updater.New + " is ready"; if (hover == "hide" || hover == "lock" || hover == "big" || hover == "update") { c = Ink; news = false; } if (hover.StartsWith("have ", StringComparison.Ordinal)) { t = "Click if you have this one"; c = Ink; news = false; }
+                if (hover == "hide") t = "Hide. " + Settings.KeyName(set.KeyOpen) + " brings it back"; if (hover == "lock") t = set.Locked ? "Unlock it for good" : "Lock: clicks go to the game"; if (hover == "big") t = Full ? "Small view" : "Big view"; if (hover == "update") t = "Version " + host.Updater.New + " is ready"; if (hover == "hide" || hover == "lock" || hover == "big" || hover == "update") { c = Ink; news = false; } if (hover.StartsWith("have ", StringComparison.Ordinal)) { t = "Click if you have this one"; c = Ink; news = false; }
             }
             else right = (Broad - Pad) * u;
             if (news) { t = said; c = Ink; if (saidTone == Tone.Good) { Tick(Green, x, 9.5f * u, 12 * u); x += 17 * u; } else if (saidTone != Tone.Info) { Dot(saidTone == Tone.Step ? Gold : Orange, x, 13 * u, 7 * u); x += 13 * u; } }
-            bool guess = me != null && !stranger && !host.MeSure && me.Name.Length > 0 && wrong.Length == 0 && !news && !set.Locked && t == Where(); Character other = guess ? Other() : null; if (guess && hover == "who") { t = other != null ? "Click if you play " + other.Name : "Click if that’s not you"; c = Ink; }
+            bool guess = me != null && !stranger && !host.MeSure && me.Name.Length > 0 && wrong.Length == 0 && !news && !Fixed && t == Where(); Character other = guess ? Other() : null; if (guess && hover == "who") { t = other != null ? "Click if you play " + other.Name : "Click if that’s not you"; c = Ink; }
             float y = 6.5f * u; string[] lines = Break(t, 13.5f, true, right - x - 4 * u, news ? 3 : 1); foreach (string line in lines) { Put(line, 13.5f, true, c, x, y); y += Tall(13.5f); }
             if (guess) { float w = Measure(lines[0], 13.5f, true); Fill(Ink3, x, y, w, Math.Max(1, u), 0); Add("who", new RectangleF(x, 2 * u, Math.Max(w, 150 * u), 26 * u), delegate { if (other != null) host.UseCharacter(other.Name); else Open("Settings"); Redraw(); }); } return y + 7 * u;
         }
@@ -182,7 +189,7 @@ namespace BuildGuide
             if (s == null) { y = Words("Nothing to do", 21, true, Ink2, x, y, w, 1); y = Words("You have done everything in this build.", 14.5f, false, Ink2, x, y, w, 2); }
             else { y = Label(s, can, x, y, w); y = Words(s.Do, 21, true, can ? Ink : Ink2, x, y, w, 3); y = Words(s.Why, 14.5f, false, Ink2, x, y + 1 * u, w, 2); y = Words(Before(s), 13.5f, false, Ink2, x, y, w, 2); }
             if (warnings.Count > 0 && wrong.Length == 0) y = Careful(warnings[0], x, y + 7 * u, w, false);
-            if (hover != "" && !set.Locked && s != null)
+            if (hover != "" && !Fixed && s != null)
             {
                 y += 9 * u; float b = Button("done", can ? "Done" : "Done already", x, y, delegate { guide.Tick(s, Sources.You); Redraw(); }); b = Button("skip", "Skip", b, y, delegate { guide.Skip(s); Redraw(); }); if (guide.CanUndo) Button("undo", "Undo", b, y, delegate { guide.Undo(); Redraw(); }); y += ButtonTall * u;
             }
@@ -205,7 +212,7 @@ namespace BuildGuide
         float Careful(Warning a, float x, float y, float w, bool page)
         {
             bool act = a.Ask && a.Tab.Length == 0; string word = act ? "Do now" : a.Level > 1 ? "Careful" : a.Level > 0 ? "Note" : "Tip"; Color c = act || a.Level < 1 ? Gold : Orange; float right = x + w, end = right, top = y;
-            if (page && !set.Locked) { if (a.Tab.Length > 0) end = ButtonRight("show " + a.Id, "Show", right, y, delegate { Open(a.Tab); slot = a.Slot; Redraw(); }); else if (a.Ask && a.Step != null) end = ButtonRight("did " + a.Id, "Done", right, y, delegate { guide.Tick(a.Step, Sources.You); Redraw(); }); }
+            if (page && !Fixed) { if (a.Tab.Length > 0) end = ButtonRight("show " + a.Id, "Show", right, y, delegate { Open(a.Tab); slot = a.Slot; Redraw(); }); else if (a.Ask && a.Step != null) end = ButtonRight("did " + a.Id, "Done", right, y, delegate { guide.Tick(a.Step, Sources.You); Redraw(); }); }
             Dot(c, x, y + 5.5f * u, 8 * u); x += 13 * u; w = end - x; Put(word, 14, true, c, x, y); y = Behind(a.Text, 14, Ink, x, y, w, Measure(word, 14, true) + 7 * u, 3);
             if (page) { y = Words(a.Why, 13, false, Ink2, x, y, w, 2); if (a.From.Length > 0) y = Words(Source(a.From, a.At), 12.5f, false, Ink3, x, y, w, 1); } return end < right ? Math.Max(y, top + ButtonTall * u) : y;
         }
