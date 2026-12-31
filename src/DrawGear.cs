@@ -96,8 +96,18 @@ namespace BuildGuide
         float Piece(Wear g, Item mine, float x, float y, float w, string when = "", string first = "", GearReport r = null)
         {
             Step s = guide.StepOf("gear:" + g.Id); bool open = s != null && (guide.StateOf(s) == State.Now || guide.StateOf(s) == State.Later), off = r != null && r.State != GearState.Unknown && r.Tone != Tone.Good; Put(slot + when, 14, false, Ink3, x, y); if (r != null && !AlsoRight(r, g)) GearWord(r, g, x + w, y, 14); else StateWord(s, x + w, y, 14); y += Tall(14);
-            y = Words(Short(g), 22, true, Ink, x, y, w, 2); if (g.Base.Length > 0 && !g.RuneOnly) y = Words(g.Base + (g.Unique ? ", unique" : ""), 14, false, Ink3, x, y, w, 1); y = Words(first, 14.5f, false, Ink, x, y, w, 2); y = Words(g.Why, 14.5f, false, Ink2, x, y, w, 3); foreach (string h in g.How) y = Words(h, 14, false, Ink2, x, y + 2 * u, w, 3); y += 7 * u;
-            if (g.Stats.Count > 0 && !g.RuneOnly)
+            y = Words(Short(g), 22, true, Ink, x, y, w, 2); if (g.Base.Length > 0 && !g.RuneOnly) y = Words(g.Base + (g.Unique ? ", unique" : ""), 14, false, Ink3, x, y, w, 1); y = Words(first, 14.5f, false, Ink, x, y, w, 2); if (!g.Why.StartsWith("Look for: ", StringComparison.Ordinal)) y = Words(g.Why, 14.5f, false, Ink2, x, y, w, 3); foreach (string h in g.How) y = Words(h, 14, false, Ink2, x, y + 2 * u, w, 3); y += 7 * u;
+            if (g.Stats.Count > 0 && !g.RuneOnly && g.Stats.TrueForAll(delegate(Stat z) { return !z.Must; }) && g.Stats.Exists(delegate(Stat z) { return z.Wish; }))
+            {
+                bool yours = mine != null && !mine.NameOnly && NameOf(mine).Length > 0; Put(g.Unique ? "Good to have on it, best first" : "Look for these stats, best first", 13, false, Ink3, x, y); if (yours) PutRight("Yours", 13, false, Ink3, x + w, y); y += Tall(13) + 2 * u; int n = 0;
+                foreach (Stat st in g.Stats)
+                {
+                    float end = x + w; if (yours) { double v = mine.Value(st.Text); end = PutRight(v == 0 ? "no" : Num(v) + (st.Text.IndexOf("#%", StringComparison.Ordinal) >= 0 ? "%" : ""), 14.5f, true, v == 0 ? Ink3 : Green, x + w, y) - 10 * u; }
+                    Put((++n).ToString(), 14.5f, true, Gold, x, y); y = Words(st.Wish ? st.Words : st.Text.Replace("#", Num(st.Min)) + " or more", 14.5f, false, Ink, x + 18 * u, y, end - x - 18 * u, 2) + 3 * u;
+                }
+                y += 5 * u;
+            }
+            else if (g.Stats.Count > 0 && !g.RuneOnly)
             {
                 bool yours = mine != null && !mine.NameOnly && NameOf(mine).Length > 0; float right = x + w, c = yours ? right - 74 * u : right; if (yours) PutRight("Yours", 13, false, Ink3, right, y); PutRight("At least", 13, false, Ink3, c, y); Put("It needs", 13, false, Ink3, x, y); y += Tall(13) + 2 * u;
                 foreach (Stat st in g.Stats)

@@ -32,7 +32,7 @@ namespace BuildGuide
         {
             object a, b; try { if (one == two || one.Trim()[0] != '{' || two.Trim()[0] != '{') return false; a = Json.Parse(one); b = Json.Parse(two); } catch (FormatException) { return false; } catch (IndexOutOfRangeException) { return false; }
             Func<object, string, string> get = delegate(object o, string k) { return Json.Str(o, k).Trim(); }; if (get(a, "ascendancy") != get(b, "ascendancy")) return false; string link = get(a, "link"); if (link.Length > 0 || get(b, "link").Length > 0) return link == get(b, "link");
-            string x = get(a, "name"), y = get(b, "name"); int i = x.IndexOf(" - ", StringComparison.Ordinal), j = y.IndexOf(" - ", StringComparison.Ordinal); return i > 0 && j > 0 && get(a, "author") == get(b, "author") && x != y && x.Substring(i) == y.Substring(j);
+            string x = get(a, "name"), y = get(b, "name"), one1, one2, two1, two2; Route.Parts(x, out one1, out one2); Route.Parts(y, out two1, out two2); return one2.Length > 0 && one2 == two2 && one1 != two1 && get(a, "author") == get(b, "author");
         }
         static string Slug(string s) { StringBuilder b = new StringBuilder(); foreach (char c in s.ToLowerInvariant()) if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9') b.Append(c); else if (b.Length > 0 && b[b.Length - 1] != '-') b.Append('-'); string r = b.ToString().Trim('-'); return r.Length == 0 ? "build" : r.Length > 40 ? r.Substring(0, 40).Trim('-') : r; }
         static string Sha1(string s) { using (SHA1 h = SHA1.Create()) return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(s))).Replace("-", "").ToLowerInvariant(); }

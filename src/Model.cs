@@ -48,6 +48,10 @@ namespace BuildGuide
     sealed class Stat
     {
         public string Text = ""; public double Min, Good; public bool Must = true, Sure;      // Good: from here on it can't get better for this build (0 = more is better). Sure: a unique with random lines, not every copy has this one
+        /// <summary>Only something to look for, without a number: "increased Evasion Rating".</summary>
+        public bool Wish { get { return !Must && Min == 0 && Text.IndexOf('#') >= 0; } }
+        /// <summary>The same in plain words. "#% increased Evasion Rating" and "+# to Evasion Rating" have to stay different.</summary>
+        public string Words { get { string t = Text; if (t.StartsWith("Adds # to # ", System.StringComparison.Ordinal)) return "Added " + t.Substring(12); t = (t.StartsWith("#", System.StringComparison.Ordinal) ? t : t.Replace("#% of ", "a part of ")).Replace("+#% to ", "+% ").Replace("+# to ", "+ ").Replace("#", "").Replace("  ", " ").Trim(); return t.Length == 0 ? Text : char.ToUpperInvariant(t[0]) + t.Substring(1); } }
         public static Stat From(object o) { Stat s = new Stat(); s.Text = Json.Str(o, "text"); s.Min = Json.Num(o, "min"); s.Good = Json.Num(o, "good"); s.Must = !Json.Yes(o, "nice"); s.Sure = Json.Yes(o, "sure"); return s; }
         public Out Write() { return new Out().Put("text", Text).Put("min", Min).Put("good", Good).Put("nice", !Must).Put("sure", Sure); }
     }
