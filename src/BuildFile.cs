@@ -177,6 +177,7 @@ namespace BuildGuide
                 string first = lines[0].Trim(); Game.BaseInfo i = Game.BaseIn(first); w.Base = i != null ? i.Name : ""; w.Name = Regex.Replace(first, @" \([^()]*\)$", "").Replace('\'', '’'); if (Game.IsUnique(first)) { w.Base = ""; w.Unique = w.Must = true; } if (i != null) { w.NeedLevel = Math.Max(from, i.Level > 0 ? i.Level : i.DropLevel); w.Str = i.Str; w.Dex = i.Dex; w.Int = i.Int; }
             }
             foreach (string l in lines) if (Numbered.IsMatch(l.Trim()) && w.Stats.Count < 5) { double sum = 0; int count = 0; string t = Numbered.Replace(l.Trim(), "").Replace(" or more on average", "").Replace(" or more", ""); t = Regex.Replace(t, @"\d+(?:\.\d+)?", delegate(Match r) { sum += double.Parse(r.Value, En); count++; return "#"; }); if (count == 0) continue; Stat y = new Stat(); y.Text = t; y.Min = Math.Round(sum / count, 1); y.Must = false; w.Stats.Add(y); }
+            if (w.Unique && w.Str + w.Dex + w.Int == 0) foreach (Build o in Route.Own()) foreach (Wear y in o.Gear) if (y.Unique && !y.RuneOnly && y.Name == w.Name) { w.Str = y.Str; w.Dex = y.Dex; w.Int = y.Int; w.NeedLevel = Math.Max(w.NeedLevel, y.NeedLevel); if (w.Base.Length == 0) w.Base = y.Base; }      // the file only has the name
             w.Level = Math.Max(s.From, w.NeedLevel); w.Why = "From the build file"; return w;
         }
         static GemPlan Gem(object x, Stage s)

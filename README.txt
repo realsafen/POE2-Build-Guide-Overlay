@@ -60,6 +60,8 @@ WHAT IT LEARNS BY ITSELF
   spend. Settings has a switch for it, and one for the tips about areas and quest items.
 * Your own keys for these windows, and whether "Output Dialogue To Chat" is on: from the
   game's settings file. It reads only these lines and never changes that file.
+* "Can I use it yet?": each item and skill says yes, or how much level, Strength, Dexterity,
+  Intelligence or Spirit is missing. What you can't use yet waits under "Next".
 * Settings, "Speed" shows how fast it is on your PC.
 * Settings, "What I see" shows how fresh all that is, and what you can do.
 * Something wrong? A point: click it in the Tree tab. A step: tab Now, "All", "Not done".
