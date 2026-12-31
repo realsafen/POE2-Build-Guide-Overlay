@@ -7,7 +7,8 @@ Build it yourself: double-click `build.bat`. It uses the compiler Windows alread
 | Source | When | What for |
 |---|---|---|
 | `Client.txt`, the game's log | all the time, new lines within 0.1 s | level, area, passive points, quest points. With the game's option "Output Dialogue To Chat" on (Options, tab UI, near the bottom), also what people say: many quests and trials end with a sentence |
-| One picture of the game for one key you press | the key that opens your inventory (I), skills (G), character (C) or passive tree (P); the key that closes it (the same one, or Esc); Ctrl, Alt or Shift while it is open, at most once a second | what you wear, put on and took off, quest items and uncut gems in the bag, gold; skills with level, weapon set, supports and empty sockets; resistances, attributes, life, mana, spirit; points to spend, the points taken on the passive tree and the attribute picked for each (tree zoomed out). It is read at once and thrown away, unless you switch on "Keep these pictures" |
+| One picture of the game for one key you press | the key that opens your inventory (I), skills (G), character (C) or passive tree (P); the key that closes it (the same one, Esc, or the game's key for "close all windows", usually Space); Ctrl, Alt or Shift while it is open, at most once a second | what you wear, put on and took off, quest items and uncut gems in the bag, gold; skills with level, weapon set, supports and empty sockets; resistances, attributes, life, mana, spirit; points to spend, the points taken on the passive tree and the attribute picked for each (tree zoomed out). It is read at once and thrown away, unless you switch on "Keep these pictures" |
+| `Documents\My Games\Path of Exile 2\poe2_production_Config.ini`, the game's settings | at the start and when it has changed | five keys (inventory, skills, character, passive tree, close all windows) and whether "Output Dialogue To Chat" is on. The part with the login is skipped, nothing is ever written there. A key with Shift or Alt isn't taken over: how the game writes that isn't known for certain |
 | Clipboard | once, right after you press Ctrl+C in the game | the item or gem under your mouse |
 | `poe_api_response.json` in Path of Building's program folder | when it changes: Path of Building writes the game's whole answer into it each time you press Import | everything at once: gear, runes, gems with supports, points, quest rewards. Resistances, attributes, life and spirit are added up from that. There is no login in this file |
 | `Path of Building (PoE2)\Builds\*.xml` | when a file is new or changed | the same for a saved import. A build you only planned is left alone |
@@ -41,6 +42,8 @@ It never reads the game's memory, never presses a key, and never opens Path of B
 | Pob.cs, BuildFile.cs | Path of Building codes and files, the game's `.build` files |
 | PobLive.cs, Watcher.cs | the import file, and the table which quest reward proves which quest. Watcher looks every 2 seconds whether a file is new |
 | Overlay.cs, Draw*.cs, PopWindow.cs | everything you see |
+| GameOptions.cs | the five keys and the dialogue option from the game's settings file |
+| Speed.cs | how long things took, for the page "Speed" and the diary |
 | App.cs, Keys.cs, Settings.cs, Native.cs ... | puts it together: keys, tray, files, clipboard |
 | Updater.cs, Version.cs, SelfTest.cs | looks for a newer version, checks it, puts it in place, and takes it back if it doesn't start. `tools/release.py` makes the releases on GitHub |
 

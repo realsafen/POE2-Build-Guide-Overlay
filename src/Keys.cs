@@ -27,6 +27,11 @@ namespace BuildGuide
         public event Action Copied; public Point CopiedAt;
         /// <summary>The key that was pressed after Ask(true), with Ctrl, Shift and Alt as in Settings. 0: Esc.</summary>
         public event Action<int> Taken;
+        /// <summary>Another window is in front now.</summary>
+        public event Action Moved;
+        /// <summary>The key for the buttons of the locked overlay is held, or not any more. Only after a moment: a quick Ctrl+Q in a fight doesn't count.</summary>
+        public event Action Holds; public bool Holding { get { return holding; } } volatile bool holding; long holdAt; const int Quick = 150;
+        void Hold(int m) { int bit = set.HoldBit; bool on = bit != 0 && set.Locked && m == bit; if (!on) holdAt = now; bool h = on && now - holdAt >= Quick; if (h == holding) return; holding = h; if (Holds != null) Holds(); }
 
         public KeyWatch(Settings s) { set = s; for (int i = 0; i < was.Length; i++) was[i] = true; }      // keys that are already down at the start don't count
         public void Start() { Thread t = new Thread(Watch); t.IsBackground = true; t.Name = "keys"; t.Priority = ThreadPriority.Highest; t.Start(); }      // it sleeps nearly all the time, but the game takes a closed window away in its next frame
@@ -39,8 +44,9 @@ namespace BuildGuide
         {
             bool fine = false; while (!stop)
             {
-                bool quick = Soon(); if (quick != fine) { fine = quick; Native.FineTimer(fine); } Thread.Sleep(fine ? 1 : 10);
-                try { double t = time.Elapsed.TotalMilliseconds; gap = t - lookAt; lookAt = t; now = (long)t; watched = Look(); int m = Mods() | (heldAt == look ? held & ~before : 0), fresh = m & ~before; before = m; if (fresh != 0 && watched) Modifier(fresh); } catch (Exception e) { Program.Log(e); Thread.Sleep(1000); }
+                bool quick = Soon(); if (quick != fine) { fine = quick; Native.FineTimer(fine); } Thread.Sleep(fine ? 1 : inGame || usedLast || asking.Length > 0 ? 10 : 30);      // in another program only the hotkeys count, and Windows remembers a tap until the next look
+               
+                try { double t = time.Elapsed.TotalMilliseconds; gap = t - lookAt; lookAt = t; now = (long)t; watched = Look(); int m = Mods() | (heldAt == look ? held & ~before : 0), fresh = m & ~before; before = m; if (fresh != 0 && watched) Modifier(fresh); Hold(m); } catch (Exception e) { Program.Log(e); Thread.Sleep(1000); }
             }
             if (fine) Native.FineTimer(false);
         }
@@ -52,7 +58,7 @@ namespace BuildGuide
         /// <summary>One look at the keys. True when it has looked at those of the game's windows as well.</summary>
         bool Look()
         {
-            look++; IntPtr f = Native.Front(); bool change = f != front; if (change) { front = f; usedLast = looked = false; asksAt = chat = open = 0; } if (now >= asksAt) { inGame = Native.IsGame(f); asksAt = now + (inGame ? 1000 : 200); } if (!inGame && (Press(1) | Press(2))) usedLast = Native.MouseOnOurs();
+            look++; IntPtr f = Native.Front(); bool change = f != front; if (change) { front = f; usedLast = looked = false; asksAt = chat = open = 0; if (Moved != null) Moved(); } if (now >= asksAt) { inGame = Native.IsGame(f); asksAt = now + (inGame ? 1000 : 200); } if (!inGame && (Press(1) | Press(2))) usedLast = Native.MouseOnOurs();
             if (asking.Length > 0) { Take(); return false; } int[] keys = { set.KeyOpen, set.KeyLock, set.KeyDone, set.KeyBig };
             for (int i = 0; i < 4; i++)
             {
@@ -92,7 +98,7 @@ namespace BuildGuide
         // ---- he opens or closes a window of the game ---------------------------------------------------------------
         // GGG allows one picture of the screen for each key he presses. These are the only presses that get one:
         // - the game's key for the inventory, the skills, the character or the passive tree, when that window isn't open: a moment later, when it is drawn;
-        // - the same key or Esc while it is open: at once, as long as the window is still there. That is how changes he has made in between are seen. The tree is different: its points stand in the log, and P may also be a letter in its search field. So there the picture comes a moment later and shows whether it is still open. Only as long as not all of his points are known it is taken at once;
+        // - the same key, Esc or the game's key "close all windows" (Space) while it is open: at once, as long as the window is still there. That is how changes he has made in between are seen. The tree is different: its points stand in the log, and P may also be a letter in its search field. So there the picture comes a moment later and shows whether it is still open. Only as long as not all of his points are known it is taken at once;
         // - Ctrl, Alt or Shift while one of them is open: at once, and not within a second after another picture.
         // Whether a window is open is only known from the last picture. A click on its X closes it too, that is noted without a picture.
         public static readonly string[] Windows = { "bag", "skills", "sheet", "tree" }; public const int Bag = 1, Skills = 2, Sheet = 4, Tree = 8, Every = 15;
@@ -117,9 +123,9 @@ namespace BuildGuide
                 held = Held() & (Settings.Ctrl | Settings.Alt); if (held == need) hit |= 1 << i; else if ((held & need) == need && (vk != 'C' || (held & Settings.Ctrl) == 0)) near |= 1 << i;      // many hold Alt all the time to see the names of items, and the keys work for them all the same. But Ctrl+C copies an item
             }
             if (hit == 0) hit = near;
-            bool enter = Press(0x0D), esc = Press(0x1B), click = Press(1); if (fresh) return; if (click) { Cross(); chat = 0; } int there = There; bool tree = (there & Tree) != 0;      // a click takes him out of the chat, or it was another field that Enter belonged to. A letter seen together with Enter was still for the chat
+            int k = set.KeyShut & 0xFF; bool shut = k != 0 && k != 0x1B && Press(k) && (Held() & Settings.Ctrl) == (set.KeyShut & Settings.Ctrl) && hit == 0; bool enter = Press(0x0D), esc = Press(0x1B), click = Press(1); if (fresh) return; if (click) { Cross(); chat = 0; } int there = There; bool tree = (there & Tree) != 0;      // a click takes him out of the chat, or it was another field that Enter belonged to. A letter seen together with Enter was still for the chat
             if (enter) { chat = now < chat ? 0 : now + 20000; return; } if (now < chat) { if (esc) chat = 0; else if (hit != 0) chat = Math.Max(chat, now + 8000); if (!esc || !tree) return; }      // Esc closes only the chat then
-            if (esc) { if (there != 0) Give("Esc", "closes", there); return; } if (hit == 0) return; string key = Settings.KeyName(own[Lowest(hit)]);
+            if (esc) { if (there != 0) Give("Esc", "closes", there); return; } if (shut && there != 0) { Give(Settings.KeyName(set.KeyShut), "closes", there); return; } if (hit == 0) return; string key = Settings.KeyName(own[Lowest(hit)]);
             if ((hit & there) != 0) Give(key, "closes", hit & there); else Give(key, "opens", hit);      // one of the two: when two windows have the same key, it is still one press
         }
         static int Lowest(int bits) { int i = 0; while ((bits & 1 << i) == 0) i++; return i; }
