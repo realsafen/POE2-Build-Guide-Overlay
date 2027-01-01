@@ -244,7 +244,7 @@ namespace BuildGuide
 
         // the passive tree as pictures have shown it, by the log's names: see TreeCheck
         public Dictionary<string, string> Picks = new Dictionary<string, string>(); public Dictionary<string, int> Sets = new Dictionary<string, int>(); public string SetUsed = ""; public int Strange; public DateTime TreeFull;      // Picks: the attribute of an attribute point, "Strength". Sets: 1 or 2 for a point that counts for one weapon set only. SetUsed: "8/6", spent in each set as the game counts them. TreeFull: when the points themselves were last read
-        public Dictionary<string, DateTime> TreeYes = new Dictionary<string, DateTime>(), TreeNo = new Dictionary<string, DateTime>(), TreeGone = new Dictionary<string, DateTime>();      // seen as taken, seen as not taken (only next to taken ones), and known as taken but one picture shows it empty
+        public Dictionary<string, DateTime> TreeYes = new Dictionary<string, DateTime>(), TreeNo = new Dictionary<string, DateTime>(), TreeGone = new Dictionary<string, DateTime>(), TreeMaybe = new Dictionary<string, DateTime>();      // seen as taken, seen as not taken (only next to taken ones), and known as taken but one picture shows it empty
 
         /// <summary>A note in Shown: a picture didn't fit him, and nobody knows yet who is played. Behind it: when that was. Roster sets it and takes it away, the guide asks him.</summary>
         public const string Odd = "who:";
