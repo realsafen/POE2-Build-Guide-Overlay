@@ -69,6 +69,12 @@ namespace BuildGuide
             set.Size = (float)Math.Round(Settings.Between((float)(sizeAt * ((w + way.X) * w + (h + way.Y) * h) / (w * w + h * h)), 0.7f, 2f), 2); if (end) { boundsAt = Size.Empty; host.SettingsChanged(); } Redraw();
         }
         void Grow(bool big) { Own(); set.Big = big; hover = ""; host.SettingsChanged(); Redraw(); }
+        string before = "Now", slotBefore = "";      // the page he had before he went to Settings: that is the one a report is about
+        /// <summary>A picture of the page a report is about, without names, and what it is called.</summary>
+        public Bitmap Photo(Func<string, string> clean, out string page)
+        {
+            string tab = set.Tab, sl = slot; try { if (Tab == "Settings" && Full) { if (visit == null) { set.Tab = before; slot = slotBefore; } } page = (Full ? Tab : "Small view") + (slot.Length > 0 ? ", " + slot : ""); return Photo(clean); } finally { set.Tab = tab; slot = sl; Redraw(); }
+        }
         void Open(string tab) { Own(); tips.Away(); set.Tab = tab; set.Big = true; hover = ""; slot = ""; follow = fitted = true; picked = null; host.SettingsChanged(); Redraw(); }
 
         // ---- a page that comes by itself ------------------------------------------------------------------------
@@ -100,7 +106,7 @@ namespace BuildGuide
         Character me; List<Step> now = new List<Step>(), next = new List<Step>(), near = new List<Step>(), unsure = new List<Step>(); List<Warning> warnings = new List<Warning>(); List<AreaNote> here = new List<AreaNote>(); List<GearReport> gear = new List<GearReport>(); List<GemReport> gems = new List<GemReport>(); List<GemNote> fix = new List<GemNote>(); int spend; Step last; readonly List<KeyValuePair<DateTime, Step>> done = new List<KeyValuePair<DateTime, Step>>();
         protected override void Gather()
         {
-            guide = host.Guide; me = host.Me; now.Clear(); next.Clear(); near.Clear(); unsure.Clear(); here = new List<AreaNote>(); gear = new List<GearReport>(); gems = new List<GemReport>(); fix = new List<GemNote>(); live = false; warnings = new List<Warning>(); spend = -1; last = null;
+            if (Full && Tab != "Settings") { before = Tab; slotBefore = slot; } guide = host.Guide; me = host.Me; now.Clear(); next.Clear(); near.Clear(); unsure.Clear(); here = new List<AreaNote>(); gear = new List<GearReport>(); gems = new List<GemReport>(); fix = new List<GemNote>(); live = false; warnings = new List<Warning>(); spend = -1; last = null;
             if (guide != null && me != null) { now = guide.Now(3); next = guide.Next(3); warnings = guide.Warnings(); spend = guide.PointsToSpend; if (Full) { if (set.Tips) here = guide.Here(); Near(); Past(); unsure = guide.Unchecked(); if (Tab == "Gear") gear = GearCheck.All(guide); if (Tab == "Gems") { gems = GemCheck.All(guide); fix = GemCheck.Now(guide); } } }
             stranger = me != null && !me.Mine && me.Name.Length > 0;      // only a name in the log so far, perhaps another player
             talkFirst = set.Talk.Length == 0 && host.LogState != Reading && !Talks();
@@ -145,8 +151,8 @@ namespace BuildGuide
             if (!Fixed)
             {
                 right = Sign(right, "hide", delegate { host.Hide(); }); right = Sign(right, "lock", delegate { set.Locked = !set.Locked; host.SettingsChanged(); ApplyLock(); });
-                right = Sign(right, "big", Flip); if (host.Updater != null && host.Updater.New.Length > 0) right = Sign(right, "update", delegate { Open("Settings"); });
-                if (hover == "hide") t = "Hide. " + Settings.KeyName(set.KeyOpen) + " brings it back"; if (hover == "lock") t = set.Locked ? "Unlock it for good" : "Lock: clicks go to the game"; if (hover == "big") t = Full ? "Small view" : "Big view"; if (hover == "update") t = "Version " + host.Updater.New + " is ready"; if (hover == "hide" || hover == "lock" || hover == "big" || hover == "update") { c = Ink; news = false; } if (hover.StartsWith("have ", StringComparison.Ordinal)) { t = "Click if you have this one"; c = Ink; news = false; }
+                right = Sign(right, "big", Flip); if (!Live.Off("report")) right = Sign(right, "report", delegate { host.Problem(); }); if (host.Updater != null && host.Updater.New.Length > 0) right = Sign(right, "update", delegate { Open("Settings"); });
+                if (hover == "hide") t = "Hide. " + Settings.KeyName(set.KeyOpen) + " brings it back"; if (hover == "lock") t = set.Locked ? "Unlock it for good" : "Lock: clicks go to the game"; if (hover == "big") t = Full ? "Small view" : "Big view"; if (hover == "report") t = "Something wrong? Report it"; if (hover == "update") t = "Version " + host.Updater.New + " is ready"; if (hover == "hide" || hover == "lock" || hover == "big" || hover == "report" || hover == "update") { c = Ink; news = false; } if (hover.StartsWith("have ", StringComparison.Ordinal)) { t = "Click if you have this one"; c = Ink; news = false; }
             }
             else right = (Broad - Pad) * u;
             if (news) { t = said; c = Ink; if (saidTone == Tone.Good) { Tick(Green, x, 9.5f * u, 12 * u); x += 17 * u; } else if (saidTone != Tone.Info) { Dot(saidTone == Tone.Step ? Gold : Orange, x, 13 * u, 7 * u); x += 13 * u; } }
@@ -169,6 +175,7 @@ namespace BuildGuide
                 if (name == "hide") { g.DrawLine(p, cx - r, cy - r, cx + r, cy + r); g.DrawLine(p, cx - r, cy + r, cx + r, cy - r); }
                 if (name == "big") { float k = Full ? -1 : 1; g.DrawLines(p, new PointF[] { new PointF(cx - 4.8f * u, cy - 2.2f * u * k), new PointF(cx, cy + 2.6f * u * k), new PointF(cx + 4.8f * u, cy - 2.2f * u * k) }); }
                 if (name == "update") { g.DrawLine(p, cx, cy - 5 * u, cx, cy + 1.8f * u); g.DrawLines(p, new PointF[] { new PointF(cx - 3.4f * u, cy - 1.4f * u), new PointF(cx, cy + 2.2f * u), new PointF(cx + 3.4f * u, cy - 1.4f * u) }); g.DrawLine(p, cx - 4.4f * u, cy + 5.4f * u, cx + 4.4f * u, cy + 5.4f * u); }
+                if (name == "report") { g.DrawLine(p, cx - 3.6f * u, cy - 5 * u, cx - 3.6f * u, cy + 5.4f * u); g.DrawLines(p, new PointF[] { new PointF(cx - 3.6f * u, cy - 4.8f * u), new PointF(cx + 4.6f * u, cy - 4.8f * u), new PointF(cx + 2.2f * u, cy - 1.8f * u), new PointF(cx + 4.6f * u, cy + 1.2f * u), new PointF(cx - 3.6f * u, cy + 1.2f * u) }); }
                 if (name == "lock") { g.DrawRectangle(p, cx - 4.2f * u, cy - 0.8f * u, 8.4f * u, 5.8f * u); g.DrawArc(p, cx - 2.9f * u, cy - 5.6f * u, 5.8f * u, 7.6f * u, 180, 180); }
             }
             return x;

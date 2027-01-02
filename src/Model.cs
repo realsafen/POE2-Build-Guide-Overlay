@@ -138,13 +138,14 @@ namespace BuildGuide
     {
         public const int Format = 1;
         public string Id = "", Name = "", Line = "", Class = "", Ascendancy = "", Patch = "", Prices = "", Source = "", SourceUrl = "";      // Class "Huntress", Ascendancy the game's id "Huntress3"
+        public bool Own;                               // written in this program's own format, by hand: it counts like the ones inside, also when it was loaded from a file
         public bool BuiltIn, Guessed;                  // Guessed: the levels were worked out by the program, not written by a person
         public List<Play> Plays = new List<Play>(); public List<Take> Points = new List<Take>(); public List<Wear> Gear = new List<Wear>(); public List<GemPlan> Gems = new List<GemPlan>(); public List<Step> Steps = new List<Step>(); public List<Target> Targets = new List<Target>(); public Respec Respec; public List<string> Notes = new List<string>(); public List<FilterTip> Filters = new List<FilterTip>();
 
         public static Build Read(string json)
         {
             object o = Json.Parse(json); if (Json.Int(o, "format") != Format) throw new FormatException("This file isn't a build this program knows."); Build b = new Build();
-            b.Id = Json.Str(o, "id"); b.Name = Json.Str(o, "name"); b.Line = Json.Str(o, "line"); b.Class = Json.Str(o, "class"); b.Ascendancy = Json.Str(o, "ascendancy"); b.Patch = Json.Str(o, "patch"); b.Prices = Json.Str(o, "prices"); b.Source = Json.Str(o, "source"); b.SourceUrl = Json.Str(o, "sourceUrl"); b.Guessed = Json.Yes(o, "guessed"); b.Notes = Json.Strings(o, "notes");
+            b.Id = Json.Str(o, "id"); b.Name = Json.Str(o, "name"); b.Line = Json.Str(o, "line"); b.Class = Json.Str(o, "class"); b.Ascendancy = Json.Str(o, "ascendancy"); b.Patch = Json.Str(o, "patch"); b.Prices = Json.Str(o, "prices"); b.Source = Json.Str(o, "source"); b.SourceUrl = Json.Str(o, "sourceUrl"); b.Guessed = Json.Yes(o, "guessed"); b.Own = Json.Yes(o, "own"); b.Notes = Json.Strings(o, "notes");
             foreach (object x in Json.List(o, "play")) b.Plays.Add(Play.Read(x)); foreach (object x in Json.List(o, "points")) b.Points.Add(Take.From(x)); foreach (object x in Json.List(o, "gear")) b.Gear.Add(Wear.From(x)); foreach (object x in Json.List(o, "gems")) b.Gems.Add(GemPlan.From(x)); foreach (object x in Json.List(o, "steps")) b.Steps.Add(Step.From(x)); foreach (object x in Json.List(o, "targets")) b.Targets.Add(Target.From(x)); foreach (object x in Json.List(o, "filters")) b.Filters.Add(FilterTip.Read(x));
             if (Json.Has(o, "respec")) b.Respec = Respec.From(Json.Map(o, "respec")); return b;
         }
@@ -152,7 +153,7 @@ namespace BuildGuide
         {
             List<object> play = new List<object>(), points = new List<object>(), gear = new List<object>(), gems = new List<object>(), steps = new List<object>(), targets = new List<object>();
             foreach (Play x in Plays) play.Add(x.Write()); foreach (Take x in Points) points.Add(x.Write()); foreach (Wear x in Gear) gear.Add(x.Write()); foreach (GemPlan x in Gems) gems.Add(x.Write()); foreach (Step x in Steps) steps.Add(x.Write()); foreach (Target x in Targets) targets.Add(x.Write()); List<object> filters = new List<object>(); foreach (FilterTip x in Filters) filters.Add(x.Write());
-            return Json.Write(new Out().Put("format", Format).Put("id", Id).Put("name", Name).Put("line", Line).Put("class", Class).Put("ascendancy", Ascendancy).Put("patch", Patch).Put("prices", Prices).Put("source", Source).Put("sourceUrl", SourceUrl).Put("guessed", Guessed).Put("notes", Notes).Put("play", play).Put("points", points).Put("gear", gear).Put("gems", gems).Put("steps", steps).Put("targets", targets).Put("respec", Respec == null ? null : Respec.Write()).Put("filters", filters));
+            return Json.Write(new Out().Put("format", Format).Put("id", Id).Put("name", Name).Put("line", Line).Put("class", Class).Put("ascendancy", Ascendancy).Put("patch", Patch).Put("prices", Prices).Put("source", Source).Put("sourceUrl", SourceUrl).Put("guessed", Guessed).Put("own", Own).Put("notes", Notes).Put("play", play).Put("points", points).Put("gear", gear).Put("gems", gems).Put("steps", steps).Put("targets", targets).Put("respec", Respec == null ? null : Respec.Write()).Put("filters", filters));
         }
     }
 

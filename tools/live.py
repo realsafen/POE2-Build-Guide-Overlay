@@ -8,7 +8,7 @@ The list is live.json. Each file carries the start of its SHA-256 in its name, s
 import gzip, hashlib, json, os, re, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import release
 from release import git, run, stop, summary
-PARTS = ['look', 'bag', 'skills', 'sheet', 'tree', 'items', 'file', 'fetch', 'options', 'art', 'prices', 'builds']; SWITCH = 'live/switch.json'; BOT = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com']
+PARTS = ['look', 'bag', 'skills', 'sheet', 'tree', 'items', 'file', 'fetch', 'options', 'art', 'prices', 'builds', 'report']; SWITCH = 'live/switch.json'; BOT = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com']
 
 def said(why): return stop(why, head='Nothing went out.')
 def switch():

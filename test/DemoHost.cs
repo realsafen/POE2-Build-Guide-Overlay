@@ -24,7 +24,7 @@ namespace BuildGuide
         Updater updater; public Updater Updater { get { return updater; } } public void PasteSource() { Said("paste source"); updater.SetSource("zara/build-guide"); Overlay.Say("I look for updates on github.com/zara/build-guide now", Tone.Good, 5); }
         void Found(string version, string[] news) { List<string> l = new List<string>(new string[] { "version=" + version, "sha256=" + new string('0', 64), "size=700000", "from=zara/build-guide", "looked=" + DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) }); foreach (string n in news) l.Add("new=" + n); File.WriteAllLines(Path.Combine(folder, "update.txt"), l.ToArray()); updater = new Updater(folder, delegate(Action a) { Overlay.BeginInvoke(a); }); updater.SetSource("zara/build-guide"); }
         readonly List<Sight> sights = new List<Sight>(); public IList<Sight> Sights { get { return sights; } }
-        public void Hide() { Said("hide"); Overlay.Appear(false); } public void Quit() { Said("quit"); Application.Exit(); }
+        public void Problem() { Said("problem"); } public void Hide() { Said("hide"); Overlay.Appear(false); } public void Quit() { Said("quit"); Application.Exit(); }
         public void Said(string t) { File.AppendAllText(Path.Combine(folder, "said.txt"), DateTime.Now.ToString("HH:mm:ss.fff ") + t + "\n"); }
 
         void Make()

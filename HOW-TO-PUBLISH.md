@@ -11,7 +11,7 @@ If you use git or GitHub Desktop: a push to `main` does the same. If Claude is c
 
 ## Fix a build, without a new version
 
-Change only a file in the folder `builds`, for example `builds/gloomswarm.json`, and commit. GitHub plays the build through first. When it is fine, every overlay gets it within about 20 minutes, by itself, and puts it in use when the player is in a town. The first line of your commit message is what they read. To take it back, undo the change in the file.
+Change only a file in the folder `builds`, for example `builds/monk.json`, and commit. GitHub plays the build through first. When it is fine, every overlay gets it within about 20 minutes, by itself, and puts it in use when the player is in a town. The first line of your commit message is what they read. To take it back, undo the change in the file.
 
 ## The emergency switch
 

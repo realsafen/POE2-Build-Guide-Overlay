@@ -16,7 +16,7 @@ namespace BuildGuide
     /// <summary>What the program knows about the game itself: passive tree, areas, gems, items and the built-in builds. Packed inside the exe, unpacked when first needed.</summary>
     static class Game
     {
-        /// <summary>A packed file inside the exe ("tree", "areas", "gems", "items", "gloves", "build-gloomswarm"), or null.</summary>
+        /// <summary>A packed file inside the exe ("tree", "areas", "gems", "items", "gloves", "build-monk"), or null.</summary>
         public static string Text(string name) { using (Stream s = Packed(name)) return s == null ? null : Unpack(s); }
         /// <summary>The same for a picture: unpacked, but not read as text.</summary>
         /// <summary>The packed file as it is, or null.</summary>
@@ -151,6 +151,6 @@ namespace BuildGuide
         public static RuneInfo Rune(string name) { Items(); RuneInfo r; return name != null && runes.TryGetValue(name.Replace('’', '\''), out r) ? r : null; }
 
         // ---- the builds from the guide ----
-        public static List<Build> Builds() { List<Build> l = new List<Build>(); foreach (string n in new string[] { "build-gloomswarm", "build-shadow", "build-monk" }) { string t = Text(n); if (t == null) continue; Build b = Build.Read(t); b.BuiltIn = true; l.Add(b); } return l; }
+        public static List<Build> Builds() { List<Build> l = new List<Build>(); foreach (string n in new string[] { "build-monk" }) { string t = Text(n); if (t == null) continue; Build b = Build.Read(t); b.BuiltIn = true; l.Add(b); } return l; }
     }
 }

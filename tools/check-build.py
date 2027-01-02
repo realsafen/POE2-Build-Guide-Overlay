@@ -230,7 +230,7 @@ def gameLines():
 STATS = gameLines() if os.path.isdir(LINES) else set()
 
 def main():
-    files = sys.argv[1:] or [APP + 'builds/%s.json' % n for n in ('gloomswarm', 'shadow', 'monk')]; failed = False
+    files = sys.argv[1:] or [APP + 'builds/%s.json' % n for n in ('monk',)]; failed = False
     for f in files:
         b, wrong, hints, gaps, sheet, stay = check(f)
         if not sys.argv[1:]:

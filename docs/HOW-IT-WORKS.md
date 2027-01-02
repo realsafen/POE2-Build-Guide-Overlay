@@ -83,7 +83,7 @@ The log names nobody after a login, and party members' level lines look like you
 - `filters`: loot filters that fit, with the level from which on.
 
 Stats use the game's own words with # for the number: `+#% to Fire Resistance`. Sums: `sum:elemental resistance`, `sum:life`. Properties: `prop:Armour`, `prop:DPS`. Number of lines: `count:added damage lines`.
-To change a build: edit the JSON in `builds`, then double-click `build.bat`, it packs the file into the program. (`tools/make-builds.py` writes all three files anew from the data of the web guide, which isn't in here.)
+To change a build: edit the JSON in `builds`, then double-click `build.bat`, it packs the file into the program. A file in this format can also be loaded in the overlay (Settings, "Load a file", ending `.build`): it counts like the one inside, only for the player who loads it.
 
 ## New patch
 `tools/make-data.py` makes the game data again from Path of Building's tree file and the repoe-fork export of the game's tables. Prices and trade links stand in the build files, with their date.
