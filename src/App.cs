@@ -39,7 +39,7 @@ namespace BuildGuide
         /// <summary>In the background: builds, characters and what the program knows about the game. The overlay is already on the screen.</summary>
         void Load()
         {
-            Pob.Documents = Program.Documents; Program.Try(delegate { Live.Open(Path.Combine(Program.Folder, "live")); }); Program.Try(delegate { Prices.Open(Path.Combine(Program.Folder, "prices")); }); Program.Try(Options); Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf(""); Program.Try(Pics.Load);
+            Pob.Documents = Program.Documents; Program.Try(delegate { Live.Open(Path.Combine(Program.Folder, "live")); }); Program.Try(delegate { Prices.Open(Path.Combine(Program.Folder, "prices")); }); Report.Open(Path.Combine(Program.Folder, "reports")); Program.Try(Options); Shelf s = new Shelf(Path.Combine(Program.Folder, "builds")); Roster r = new Roster(Path.Combine(Program.Folder, "characters")); Game.NodeOf(0); Game.AreaOf(""); Program.Try(Pics.Load);
             OnWindow(delegate { shelf = s; roster = r; roster.CurrentChanged += delegate { if (looking) Nobody.Marks.Clear(); looking = false; Choose(true); }; Program.Say("loaded: " + s.All.Count + " builds, " + r.All.Count + " characters"); FindLog(); }); Game.Gem(""); Game.Base(""); if (set.Look) { Look.Load(); using (Bitmap b = new Bitmap(800, 600)) Look.Read(b, null); } Clean();      // so that the first real look is quick. What was only needed for unpacking goes at once
         }
 
@@ -161,7 +161,7 @@ namespace BuildGuide
             Program.Try(Compare); if (guide != null) Program.Try(guide.Beat); Ready(); Tidy(now); Visible(f, now); if (asking.Length > 0 && (now - askedAt > 12 || !overlay.Up)) AskKey("");      // he went on playing instead
             Release(); Shown(); if (now - topAt > 2) { topAt = now; if (overlay.Up && !Native.IsOurs(f)) overlay.KeepOnTop(); } if (now - drawnAt > 30) { drawnAt = now; overlay.Redraw(); }      // "3 minutes ago" gets older too
             if (caught && log == null && now - searchedAt > 3) FindLog(); if (log != null && (caught || log.State.Length > 0)) { SayLog(log.State); if (!caught && now - followedAt > 5) Caught(); } if (dirty && now - savedAt > 1) { dirty = false; savedAt = now; Save(); } if (fileDue && now - wroteAt > 3) WriteFile(false);
-            Fetched(now); Online(now); overlay.Hold(keys.Holding); if (now - optionsLook > 20) { optionsLook = now; if (shelf != null) eye.Do(Options); } if (now > sampleAt) { sampleAt = now + 10; Speed.Sample(); } if (now > sayAt) { sayAt = now + 1800; Program.Say("speed | " + Speed.Text(" | ")); }
+            Fetched(now); Online(now); Reports(now); overlay.Hold(keys.Holding); if (now - optionsLook > 20) { optionsLook = now; if (shelf != null) eye.Do(Options); } if (now > sampleAt) { sampleAt = now + 10; Speed.Sample(); } if (now > sayAt) { sayAt = now + 1800; Program.Say("speed | " + Speed.Text(" | ")); }
             bool plays = f == game && game != IntPtr.Zero; if (log != null) log.Poll = plays || !caught ? 50 : game != IntPtr.Zero ? 200 : 500; int pause = now < hurry ? 40 : plays || overlay.Up || pops.Up ? 100 : 250; if (beat.Interval != pause) beat.Interval = pause;      // a window that comes to the front wakes it at once
         }
         void Save() { if (roster != null) roster.SaveAll(); if (nobody != null && !looking && nobody.Marks.Count > 0) Settings.Write(Path.Combine(Program.Folder, "by hand.json"), nobody.Write()); }
@@ -289,8 +289,8 @@ namespace BuildGuide
             brain.Do(delegate
             {
                 Seen s = null; double ms = 0; StringBuilder log = new StringBuilder(); Size z = new Size(t.Film.W, t.Film.H);
-                try { using (Bitmap b = t.Film.Ready(Part(KeyWatch.Bag, z), Part(KeyWatch.Skills, z), new Rectangle(0, 0, z.Width, (int)(z.Height * 0.778)))) { Stopwatch w = Stopwatch.StartNew(); s = Look.Read(b, wanted, log); ms = w.Elapsed.TotalMilliseconds; if (s.Window.Length > 0) Speed.Add(s.Window == "tree" ? Speed.Tree : Speed.Read, ms); if (keep && (s.Window.Length > 0 || t.What == "opens")) Look.Study(b, Path.Combine(Program.Folder, "pictures")); } }
-                finally { Keep(t.Film); t.Film = null; string doubt = s == null ? "" : Doubt(t, s, log); OnWindow(delegate { if (s != null && guide != null && guide.Me == me) Saw(t, s, ms, doubt); }); }
+                try { using (Bitmap b = t.Film.Ready(Part(KeyWatch.Bag, z), Part(KeyWatch.Skills, z), new Rectangle(0, 0, z.Width, (int)(z.Height * 0.778)))) { Stopwatch w = Stopwatch.StartNew(); s = Look.Read(b, wanted, log); ms = w.Elapsed.TotalMilliseconds; if (s.Window.Length > 0) Speed.Add(s.Window == "tree" ? Speed.Tree : Speed.Read, ms); if (s.Window.Length > 0 && !Live.Off("report")) { gameShot = Report.Jpeg(b, 1600); gameShotAt = t.Taken; } if (keep && (s.Window.Length > 0 || t.What == "opens")) Look.Study(b, Path.Combine(Program.Folder, "pictures")); } }
+                finally { Keep(t.Film); t.Film = null; if (s != null) { seenLast = s; seenLastAt = t.Taken; } string doubt = s == null ? "" : Doubt(t, s, log); OnWindow(delegate { if (s != null && guide != null && guide.Me == me) Saw(t, s, ms, doubt); }); }
             });
         }
         /// <summary>The memory lies ready for the next picture as long as a window is open.</summary>
@@ -454,6 +454,30 @@ namespace BuildGuide
             typing.Typed += delegate(Dictionary<string, double> v) { foreach (KeyValuePair<string, double> p in v) if (p.Key == "level") c.Level = (int)p.Value; else c.Stats[p.Key] = new Known(p.Value, DateTime.Now, Sources.You); dirty = true; Program.Say("typed " + v.Count + " numbers"); if (guide != null) guide.Refresh(); overlay.Redraw(); };
             typing.FormClosed += delegate { typing = null; Back(back); }; typing.Show(); typing.Activate();
         }
+        // ---- a report ------------------------------------------------------------------------------------------------
+        ReportWindow problem; volatile byte[] gameShot; DateTime gameShotAt, seenLastAt; volatile Seen seenLast; bool sending, askedRepaired; double againAt;      // gameShot: the last picture of the game that a key press has made, small, only in memory. A report never makes a new one
+        public void Problem()
+        {
+            if (problem != null) { problem.Activate(); return; } if (Live.Off("report")) { overlay.Say(Live.Said(Live.Find("report")), Tone.Info, 8); return; }
+            IntPtr back = Native.Front(); Character me = Me; List<string> names = new List<string>(); if (roster != null) foreach (Character c in roster.All) names.Add(c.Name); names.Add(set.Character); names.AddRange(Report.Named(Path.Combine(Program.Folder, "log.txt"))); Func<string, string> clean = Report.Cleaner(names, me == null ? "" : me.Name, Environment.UserName); Report.Draft d = new Report.Draft(); string page = ""; Rectangle s = Screen.PrimaryScreen.Bounds;
+            Program.Try(delegate { using (Bitmap b = overlay.Photo(clean, out page)) d.Shot = Report.Png(b); }); string crash = Report.LastCrash(); d.Crash = crash.Length > 0; if (d.Crash) { string e = crash.Substring(crash.IndexOf('\n') + 1); d.Cause = Report.CauseOf(e); d.Errors = clean("Crash in version " + crash); } else d.Errors = clean(Program.Errors());
+            d.Facts.Put("version", Program.Version).Put("build", guide == null ? "none" : guide.Build.BuiltIn ? guide.Build.Name : "loaded: " + guide.Build.Name).Put("class", me == null ? "" : me.Class).Put("level", me == null ? "" : me.Level.ToString()).Put("page", page).Put("area", me == null ? "" : me.Area).Put("screen", s.Width + "x" + s.Height + (game == IntPtr.Zero ? ", game not open" : "")).Put("size", set.Size.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)); foreach (string key in new List<string>(d.Facts.Keys)) d.Facts[key] = clean((string)d.Facts[key]);
+            d.Speed = Speed.Text("\n"); Program.Try(delegate { d.State = Report.StateOf(me, guide == null ? null : guide.Build, set, seenLast, seenLastAt, clean); }); d.Diary = Report.Tail(Path.Combine(Program.Folder, "log.txt"), clean);
+            problem = new ReportWindow(d, gameShot, Ago(gameShotAt), Settings.Between(s.Height / 1080f, 0.8f, 3f)); problem.Icon = Picture(SystemInformation.IconSize); problem.FormClosed += delegate { problem = null; Back(back); }; problem.Submitted += delegate(Report.Draft x) { x.Text = clean(x.Text); SendReport(x); }; problem.Show(); problem.Activate();
+        }
+        void SendReport(Report.Draft d)
+        {
+            overlay.Say("Sending your report", Tone.Info, 30); if (d.Crash) Report.CrashTold(); Behind("report", delegate
+            {
+                int n; Report.Went w = Report.Submit(d, out n); OnWindow(delegate { againAt = Clock + 300; if (w == Report.Went.Sent) overlay.Say("Thank you. Your report arrived, number " + n, Tone.Good, 8); else if (w == Report.Went.Refused) overlay.Say("The report couldn’t be sent", Tone.Warning, 8); else overlay.Say(w == Report.Went.Full ? "Enough reports for today. This one goes out tomorrow" : "No connection right now. Your report goes out by itself later", Tone.Info, 8); });
+            });
+        }
+        /// <summary>Reports that are still waiting, every ten minutes. And once after the start: is one of his reports repaired in this version?</summary>
+        void Reports(double now)
+        {
+            if (!caught || sending || now < againAt || Live.Off("report")) return; if (againAt == 0) { againAt = now + 20; if (Report.LastCrash().Length > 0) overlay.Say("It crashed last time. A click on the small flag up here reports it", Tone.Warning, 15); return; } againAt = now + 600; bool ask = !askedRepaired; askedRepaired = true; if (!ask && !Report.Waiting) return; sending = true;
+            Behind("reports", delegate { int sent = 0; List<int> done = new List<int>(); try { if (Report.Waiting) sent = Report.Again(); if (ask) done = Report.Repaired(); } finally { OnWindow(delegate { sending = false; if (done.Count > 0) overlay.Say("The problem you reported is fixed in this version. Thank you", Tone.Good, 12); else if (sent > 0) overlay.Say("Your report has arrived now", Tone.Good, 6); }); } });
+        }
         static void Back(IntPtr window) { if (Native.IsGame(window)) Native.SetForegroundWindow(window); }
         /// <summary>A normal Windows window to choose a file or a folder, above the overlay. Afterwards the game has the keyboard again.</summary>
         string[] Pick(string title, string filter, bool many, string folder)
@@ -528,7 +552,7 @@ namespace BuildGuide
         ContextMenuStrip Menu()
         {
             ContextMenuStrip m = new ContextMenuStrip(); openItem = new ToolStripMenuItem("", null, delegate { Open(!overlay.Up); }); lockItem = new ToolStripMenuItem("", null, delegate { Key("lock"); }); m.Items.Add(openItem); m.Items.Add(lockItem); m.Items.Add(new ToolStripSeparator());
-            m.Items.Add("Folder with progress and diary", null, delegate { Program.Try(delegate { using (Process.Start("explorer.exe", "\"" + Program.Folder + "\"")) { } }); }); m.Items.Add("Quit", null, delegate { Quit(); }); return m;
+            m.Items.Add("Folder with progress and diary", null, delegate { Program.Try(delegate { using (Process.Start("explorer.exe", "\"" + Program.Folder + "\"")) { } }); }); m.Items.Add("Report a problem", null, delegate { Program.Try(Problem); }); m.Items.Add("Quit", null, delegate { Quit(); }); return m;
         }
         void MenuTexts() { if (openItem == null) return; openItem.Text = "Show the overlay (" + Settings.KeyName(set.KeyOpen) + ")"; openItem.Checked = overlay.Up; lockItem.Text = "Lock it, so clicks go to the game (" + Settings.KeyName(set.KeyLock) + ")"; lockItem.Checked = set.Locked; }
 
@@ -599,7 +623,7 @@ namespace BuildGuide
             using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-show"), leave = new EventWaitHandle(false, EventResetMode.AutoReset, name + "-leave"))
             {
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Log(e.Exception); };
-                AppDomain.CurrentDomain.UnhandledException += delegate(object o, UnhandledExceptionEventArgs e) { Exception x = e.ExceptionObject as Exception; if (x != null) Log(x); };
+                AppDomain.CurrentDomain.UnhandledException += delegate(object o, UnhandledExceptionEventArgs e) { Exception x = e.ExceptionObject as Exception; if (x != null) { Log(x); if (e.IsTerminating) Report.Crashed(x); } };
                 Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Application.Run(new App(show, leave)); GC.KeepAlive(one);
             }
             return 0;
@@ -632,6 +656,8 @@ namespace BuildGuide
         }
         public static void Log(Exception e) { string t = e.ToString(); int n; lock (errors) { errors.TryGetValue(t, out n); errors[t] = n + 1; } if (n < 5) Say("ERROR " + t); }      // one that comes ten times a second must not fill the diary
         static readonly Dictionary<string, int> errors = new Dictionary<string, int>();
+        /// <summary>What has gone wrong since the start, for a report.</summary>
+        public static string Errors() { lock (errors) { string s = ""; foreach (KeyValuePair<string, int> e in errors) if (s.Length < 5000) s += e.Value + "x " + (e.Key.Length > 1500 ? e.Key.Substring(0, 1500) : e.Key) + "\n"; return s; } }
         /// <summary>The border between the parts: what goes wrong inside is written down, and the program goes on.</summary>
         public static void Try(Action a) { try { a(); } catch (Exception e) { Log(e); } }
     }

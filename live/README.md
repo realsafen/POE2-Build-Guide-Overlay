@@ -15,6 +15,7 @@
 | art | the game's own pictures of skills and items; the program's own signs take their place |
 | prices | live prices; our own limits stay |
 | builds | build fixes without an update |
+| report | the button "Report a problem" |
 
 - It can only turn a part off that a player has on. It can't turn anything on that a player switched off.
 - It counts up to the version that is the newest one at that moment. The next version, with the repair in it, has the part on again by itself.

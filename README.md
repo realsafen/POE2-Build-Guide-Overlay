@@ -13,7 +13,7 @@ A small overlay for Path of Exile 2 on Windows. It shows the next step of your b
 1. Click the download link at the top and unpack the zip.
 2. Open "Build Guide.exe". There is nothing to install, and it needs no admin rights. Windows may say "unknown publisher": click More info, then Run anyway.
 3. In the game: Windowed Fullscreen, language English. The first page of the overlay shows one more switch that is worth it.
-4. Pick a build: Gloomswarm (Huntress), Shadow, Whirling Thunder (Monk), or load your own from a Path of Building code or a `.build` file.
+4. Pick the build inside, Whirling Thunder (Monk), or load your own from a Path of Building code or a `.build` file.
 
 All versions stand under [Releases](../../releases).
 
@@ -68,8 +68,9 @@ Once a day the program looks on this page for a newer version and then shows the
 ## Good to know
 
 - It never reads the game's memory, never presses a key and never asks for a login.
-- It takes one picture of the game for one key you press, never by a timer or a mouse click, as [GGG's rules](https://www.pathofexile.com/developer/docs) ask for. The picture is read at once and thrown away.
-- It goes online only to look on this page for a new version, build fixes, prices and parts to switch off, and sends nothing about you.
+- It takes one picture of the game for one key you press, never by a timer or a mouse click, as [GGG's rules](https://www.pathofexile.com/developer/docs) ask for. The picture is read at once and never saved. Only the last one stays in memory, small, in case you want to add it to a report.
+- It goes online only to look on this page for a new version, build fixes, prices and parts to switch off, and by itself it sends nothing about you.
+- **Report a problem**: a click on the small flag, type what is wrong, Submit. Version, build, a picture of the overlay, the end of its diary and your progress go along, and you can read all of it before. Names of characters, your Windows name and folders are taken out. The game's log is never sent. A picture of the game only goes along if you tick it. Reports go to a private list that only the maker of this overlay and his helper Claude read.
 - To build it yourself, double-click `build.bat`. It uses the compiler that is part of Windows. How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). How a new version is made: [HOW-TO-PUBLISH.md](HOW-TO-PUBLISH.md).
 - The passive tree and the game data come from free projects. Their licences: [docs/LICENCES.txt](docs/LICENCES.txt).
 

@@ -61,7 +61,7 @@ namespace BuildGuide
                 y = Row("Where from", up.Source.Length > 0 ? "github.com/" + up.Source : "Copy the address of the project on GitHub first", x, y, ButtonRight("source", "Paste", r, y + 2 * u, delegate { host.PasteSource(); Redraw(); }));
             }
 
-            y = Head("Program", x, y, w); y = Row("Speed", "How fast the overlay is on your PC", x, y, ButtonRight("speed", "Show", r, y + 2 * u, delegate { slot = "speed"; Redraw(); }));
+            y = Head("Program", x, y, w); if (!Live.Off("report")) y = Row("Something wrong?", "Type what it is and press Submit", x, y, ButtonRight("problem", "Report a problem", r, y + 2 * u, delegate { host.Problem(); })); y = Row("Speed", "How fast the overlay is on your PC", x, y, ButtonRight("speed", "Show", r, y + 2 * u, delegate { slot = "speed"; Redraw(); }));
             y = Row("Start with Windows", "", x, y, Switch("start", set.WithWindows, r, y, delegate { set.WithWindows = !set.WithWindows; }));
             y += 4 * u; ButtonRight("quit", "Quit", r, y, delegate { host.Quit(); }); Twice2("reset", "Reset the settings", x, y, delegate { set.Reset(); host.SettingsChanged(); Redraw(); }); y += (ButtonTall + 5) * u; y = Words("A reset keeps the progress of your characters.", 13, false, Ink3, x, y, w, 1) + 8 * u; Rule(x, y, w); y += 8 * u;
             y = Words(Reads(), 13, false, Ink2, x, y, w, 7) + 4 * u; return Words(Legal, 12, false, Ink3, x, y, w, 2) + 5 * u;

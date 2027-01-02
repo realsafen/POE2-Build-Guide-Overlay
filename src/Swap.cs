@@ -126,7 +126,7 @@ namespace BuildGuide
         /// <summary>He hasn't enough Spirit for this skill. from: the quest that gives the next Spirit, null when there is none left. When nobody has seen his Spirit, the quests count.</summary>
         bool Dry(Step s, out Step from, out double more)
         {
-            from = null; more = 0; int need; if (!costs.TryGetValue(s, out need)) return false; Known k; bool known = Me.Stats.TryGetValue("spirit", out k) && !Old(k); if (!known && !Build.BuiltIn) return false; double has = known ? k.Value : 0;      // a build from elsewhere can get its Spirit from anywhere, a sceptre for example
+            from = null; more = 0; int need; if (!costs.TryGetValue(s, out need)) return false; Known k; bool known = Me.Stats.TryGetValue("spirit", out k) && !Old(k); if (!known && !Build.BuiltIn && !Build.Own) return false; double has = known ? k.Value : 0;      // a build from elsewhere can get its Spirit from anywhere, a sceptre for example
             foreach (Step q in quests)
             {
                 if (q.Spirit == 0) continue; State t = state[q.Order]; bool done = t == State.Done, maybe = done || t == State.Now && Aside(q) && !Carried(q); Mark m; if (known ? done && Me.Marks.TryGetValue(q.Id, out m) && m.At > k.At : maybe) has += q.Spirit; if (from == null && t != State.Skipped && (known ? !done : !maybe)) from = q;

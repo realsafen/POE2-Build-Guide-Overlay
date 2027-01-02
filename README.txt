@@ -9,8 +9,7 @@ START
    (No such file here? Then this is only the source code. The program: see
    github.com/realsafen/POE2-Build-Guide-Overlay, the link at the top.)
    Windows may say "unknown publisher": click More info, then Run anyway.
-2. Pick your build: Gloomswarm (Huntress), Shadow, Whirling Thunder (Monk), or load
-   another one.
+2. Pick the build inside, Whirling Thunder (Monk), or load your own.
 3. In PoE2: Windowed Fullscreen, language English. Worth it: under Options, tab UI, near
    the bottom, switch on "Output Dialogue To Chat". Then most quests tick themselves the
    moment they are done. (Some players had stutter with it. If so: off again.)

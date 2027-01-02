@@ -38,6 +38,7 @@ namespace BuildGuide
         IList<Sight> Sights { get; }                   // what the program can see right now, in the order to be shown. Cheap enough for once a second
         Updater Updater { get; }                       // looks for a newer version of this program
         void PasteSource();                            // his click: takes the address for updates from the clipboard
+        void Problem();                                // opens the small window "Report a problem"
         void Hide();
         void Quit();
     }

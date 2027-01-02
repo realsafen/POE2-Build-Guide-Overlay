@@ -153,15 +153,27 @@ namespace BuildGuide
             f = new Face(); f.Font = new Font(strong ? "Segoe UI Semibold" : "Segoe UI", size * u, FontStyle.Regular, GraphicsUnit.Pixel); faces[k] = f; return f;
         }
         protected SolidBrush Brush(Color c) { SolidBrush b; if (!brushes.TryGetValue(c.ToArgb(), out b)) brushes[c.ToArgb()] = b = new SolidBrush(c); return b; }
+        Func<string, string> mask;      // only while a picture for a report is painted: takes the names out of every text
+        /// <summary>The window as it is right now, painted once more without names. For a report.</summary>
+        protected Bitmap Photo(Func<string, string> clean)
+        {
+            if (faces.Count == 0) u = Settings.Between(Home.Height / 1080f, 0.8f, 3f) * set.Size; string was = hover; Bitmap b = null; mask = clean; hover = "";
+            try
+            {
+                Gather(); g = ruler; paint = false; zones.Clear(); int w = (int)Math.Ceiling(Broad * u), h = (int)Math.Ceiling(Compose()); b = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+                using (Graphics q = Graphics.FromImage(b)) { g = q; q.Clear(Surface); q.SmoothingMode = SmoothingMode.AntiAlias; q.TextRenderingHint = TextRenderingHint.AntiAliasGridFit; q.InterpolationMode = InterpolationMode.HighQualityBicubic; q.PixelOffsetMode = PixelOffsetMode.HighQuality; paint = true; zones.Clear(); Compose(); } return b;
+            }
+            catch (Exception) { if (b != null) b.Dispose(); throw; } finally { mask = null; g = null; paint = false; hover = was; shown = 0; }
+        }
         protected float Measure(string s, float size, bool strong)
         {
-            if (s.Length == 0) return 0; Face f = F(size, strong); float w; if (f.Wide.TryGetValue(s, out w)) return w;
+            if (mask != null) s = mask(s); if (s.Length == 0) return 0; Face f = F(size, strong); float w; if (f.Wide.TryGetValue(s, out w)) return w;
             if (f.Wide.Count > 3000) f.Wide.Clear(); return f.Wide[s] = ruler.MeasureString(s, f.Font, 100000, StringFormat.GenericTypographic).Width;
         }
         bool Hidden(float y, float h) { return !view.IsEmpty && (y > view.Bottom || y + h < view.Top); }
         protected void Put(string s, float size, bool strong, Color c, float x, float y)
         {
-            if (s.Length == 0 || Hidden(y, size * 1.4f * u)) return; if (!paint) { Mix(s); Mix(c, x, y, size, strong ? 1 : 0); return; }
+            if (mask != null) s = mask(s); if (s.Length == 0 || Hidden(y, size * 1.4f * u)) return; if (!paint) { Mix(s); Mix(c, x, y, size, strong ? 1 : 0); return; }
             g.DrawString(s, F(size, strong).Font, Brush(c), x, y, StringFormat.GenericTypographic);
         }
         protected float PutRight(string s, float size, bool strong, Color c, float right, float y) { float x = right - Measure(s, size, strong); Put(s, size, strong, c, x, y); return x; }
@@ -171,7 +183,7 @@ namespace BuildGuide
         /// <summary>The text in lines that fit, at most max of them. What doesn't fit any more ends with "…".</summary>
         protected string[] Break(string s, float size, bool strong, float room, int max)
         {
-            Face f = F(size, strong); string k = (int)room + " " + max + " " + s; string[] r; if (f.Broken.TryGetValue(k, out r)) return r;
+            if (mask != null) s = mask(s); Face f = F(size, strong); string k = (int)room + " " + max + " " + s; string[] r; if (f.Broken.TryGetValue(k, out r)) return r;
             List<List<string>> rows = new List<List<string>>(); List<string> row = new List<string>(), l = new List<string>(); bool cut = false;
             foreach (string p in Pieces(s)) { if (row.Count == 0 || Span(f, string.Join(" ", row.ToArray()) + " " + p) <= room) { row.Add(p); continue; } if (rows.Count == max - 1) { row.Add(p); cut = true; break; } rows.Add(row); row = new List<string>(); row.Add(p); }
             if (!cut && rows.Count > 0 && row.Count == 1) { List<string> up = rows[rows.Count - 1]; string w = up[up.Count - 1]; if (up.Count > 2 && Span(f, w + " " + row[0]) <= room) { up.RemoveAt(up.Count - 1); row.Insert(0, w); } }      // no lone last word
