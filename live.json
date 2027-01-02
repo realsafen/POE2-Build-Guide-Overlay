@@ -1,0 +1,15 @@
+{
+ "format": 1,
+ "at": "2027-01-02 04:25:28",
+ "builds": [
+  {
+   "id": "monk",
+   "file": "monk-63588ccafe99.gz",
+   "sha256": "63588ccafe99a5172f9654c03e2a6d841e773ce1fa7a38a30d70200796e248e1",
+   "size": 22688,
+   "from": "1.1.13",
+   "note": "Sees your skills: level, weapon set, supports, empty sockets. Says which uncut gem to use"
+  }
+ ],
+ "off": []
+}
